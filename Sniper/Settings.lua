@@ -4,22 +4,21 @@ local choices = { "Maximum", "High", "Medium", "Low" }
 local defaults = {
     Maximum = { percent = 100, stacks = 0 },
     High = { percent = 90, stacks = 3 },
-    Medium = { percent = 70, stacks = 1, through = 3 },
-    Low = { percent = 50, stacks = 0.5, through = 1 },
+    Medium = { percent = 70, stacks = 1 },
+    Low = { percent = 50, stacks = 0.5 },
 }
 
-local function valid(key, value, preset)
+local function valid(key, value)
     if type(value) ~= "number" then return false end
     if key == "percent" then return value >= 1 and value <= 100 and value % 1 == 0 end
-    return value >= 0 and value < (preset.through or math.huge)
+    return value >= 0 and value < math.huge
 end
 
 function S.QuantityRule()
     local settings = SniperDB.aggression
     local mode = settings.quantity
-    local preset = defaults[mode]
-    local rule = settings[mode] or preset
-    return mode, rule.percent, rule.stacks, preset.through
+    local rule = settings[mode] or defaults[mode]
+    return mode, rule.percent, rule.stacks
 end
 
 -- Create these controls only after the label has been clicked five times.
@@ -56,12 +55,11 @@ local function createEditor(panel, dropdown, changed)
         box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
         box:SetScript("OnEscapePressed", function(self) refresh(); self:ClearFocus() end)
         box:SetScript("OnEditFocusLost", function(self)
-            local mode, percent, stacks, through = S.QuantityRule()
+            local mode, percent, stacks = S.QuantityRule()
             if mode == "Maximum" then return end
             local value = tonumber(self:GetText())
-            if not valid(key, value, defaults[mode]) then
+            if not valid(key, value) then
                 if key == "percent" then S.Notify("Enter a whole percentage from 1 to 100.")
-                elseif through then S.Notify("Enter a stack count from 0 to less than " .. through .. ".")
                 else S.Notify("Enter a non-negative stack count.") end
             else
                 local rule = { percent = percent, stacks = stacks }
@@ -81,7 +79,7 @@ local function createEditor(panel, dropdown, changed)
         fields.percent:ClearFocus()
         fields.stacks:ClearFocus()
     end
-    return editor, refresh, finishEditing
+    return refresh, finishEditing
 end
 
 local minimum
@@ -122,17 +120,51 @@ local function createMinimum(panel)
     S.RefreshMinimum()
 end
 
+-- Keep the AddOns canvas registered in place. Only its controls move to the popup.
+local canvas, panel, window
+local function attach(parent, bounds)
+    panel:ClearAllPoints()
+    panel:SetParent(parent)
+    panel:SetAllPoints(bounds or parent)
+end
+
+function S.CloseSettings()
+    if window then window:Hide() end
+end
+
+function S.OpenSettings()
+    S.ClearFocus()
+    if not window then
+        window = S.CreateWindow("SniperSettingsFrame", "Sniper Settings", 620, 306)
+        window:SetFrameStrata("DIALOG")
+        window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        window:SetScript("OnHide", function()
+            panel.FinishEditing()
+            attach(canvas)
+        end)
+        table.insert(UISpecialFrames, "SniperSettingsFrame")
+    end
+    if not window:IsShown() then
+        attach(window, window.InsetBg)
+        window:Show()
+    end
+    window:Raise()
+end
+
 function S.RegisterSettings()
     local settings = SniperDB.aggression
     if type(settings) ~= "table" then settings = {}; SniperDB.aggression = settings end
     if not defaults[settings.quantity] then settings.quantity = "Maximum" end
-    for name, preset in pairs(defaults) do
+    for name in pairs(defaults) do
         local rule = settings[name]
-        if name == "Maximum" or type(rule) ~= "table" or not valid("percent", rule.percent, preset)
-            or not valid("stacks", rule.stacks, preset) then settings[name] = nil end
+        if name == "Maximum" or type(rule) ~= "table" or not valid("percent", rule.percent)
+            or not valid("stacks", rule.stacks) then settings[name] = nil end
     end
 
-    local panel = CreateFrame("Frame")
+    canvas = CreateFrame("Frame")
+    canvas:SetScript("OnShow", S.CloseSettings)
+    panel = CreateFrame("Frame", nil, canvas)
+    panel:SetAllPoints(canvas)
     S.Label(panel, "Aggression", 16, -16, 300, "LEFT", "GameFontNormalLarge")
     local label = CreateFrame("Button", nil, panel)
     label:SetPoint("TOPLEFT", 16, -52)
@@ -146,16 +178,15 @@ function S.RegisterSettings()
     local summary = S.Label(panel, "", 16, -145, 580, "LEFT", "GameFontHighlightSmall")
     createMinimum(panel)
     panel:SetScript("OnShow", S.RefreshMinimum)
-    local editor, refreshEditor, finishEditing
+    local refreshEditor, finishEditing
     local clicks = 0
     local function refresh()
-        local mode, percent, stacks, through = S.QuantityRule()
+        local mode, percent, stacks = S.QuantityRule()
         if mode == "Maximum" then
             summary:SetText("Buy as many matching items as Max Qty allows.")
         else
-            local range = "over " .. stacks .. (stacks == 1 and " stack" or " stacks")
-            if through then range = range .. " and up to " .. through .. (through == 1 and " stack" or " stacks") end
-            summary:SetText("Buy " .. percent .. "% for " .. range .. ". Otherwise buy the maximum.")
+            local threshold = stacks .. (stacks == 1 and " stack" or " stacks")
+            summary:SetText("Buy " .. percent .. "% above " .. threshold .. ". Otherwise buy the maximum.")
         end
         if refreshEditor then refreshEditor() end
     end
@@ -169,19 +200,25 @@ function S.RegisterSettings()
         local function selected(mode) return settings.quantity == mode end
         for _, mode in ipairs(choices) do menu:CreateRadio(mode, selected, choose, mode) end
     end)
-    label:SetScript("OnClick", function()
-        clicks = clicks + 1
-        if clicks ~= 5 then return end
-        if not editor then editor, refreshEditor, finishEditing = createEditor(panel, dropdown, refresh) end
-        editor:Show()
-        refresh()
-    end)
-    panel:SetScript("OnHide", function()
+    if SniperQuantityEditorUnlocked then
+        refreshEditor, finishEditing = createEditor(panel, dropdown, refresh)
+    else
+        label:SetScript("OnClick", function()
+            clicks = clicks + 1
+            if clicks ~= 5 then return end
+            SniperQuantityEditorUnlocked = true
+            label:SetScript("OnClick", nil)
+            refreshEditor, finishEditing = createEditor(panel, dropdown, refresh)
+            refreshEditor()
+        end)
+    end
+    function panel.FinishEditing()
         minimum:ClearFocus()
         clicks = 0
-        if editor then finishEditing(); editor:Hide() end
-    end)
+        if finishEditing then finishEditing() end
+    end
+    canvas:SetScript("OnHide", panel.FinishEditing)
     refresh()
-    local category = Settings.RegisterCanvasLayoutCategory(panel, addonName)
+    local category = Settings.RegisterCanvasLayoutCategory(canvas, addonName)
     Settings.RegisterAddOnCategory(category)
 end

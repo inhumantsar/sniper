@@ -373,7 +373,7 @@ auto:Click(); scanning()
 -- The lure controls line up with the scan buttons. Min Qty lives in AddOn settings.
 local lure = find("Button", "Plant Lure")
 local lurePrice = find("EditBox", nil, 1, content)
-local minimum = find("EditBox", nil, 1, client.settings.panel)
+local minimum = find("EditBox", nil, 1, find("Texture", "Min Qty").parent)
 local priceLabel, minLabel = find("Texture", "Lure Price"), find("Texture", "Min Qty")
 eq(lure.points.TOPLEFT.x, auto.points.TOPLEFT.x)
 eq(lure.points.TOPLEFT.y, buy.points.TOPLEFT.y - buy.height - 8)
@@ -381,7 +381,7 @@ eq(lure.points.TOPLEFT.y - lure.height - 8, auto.points.TOPLEFT.y)
 eq(priceLabel.points.TOPLEFT.x, lure.width + 8)
 eq(lure.width, auto.width); eq(priceLabel.points.TOPLEFT.x, manual.points.TOPLEFT.x)
 eq(lurePrice.points.TOPLEFT.x + lurePrice.width, group.width)
-eq(minLabel.parent, client.settings.panel)
+eq(minLabel.parent.parent, client.settings.panel)
 eq(find("Texture", "Set this above 1 to avoid buying small amounts and potential lures.").parent, minLabel.parent)
 minimum:SetFocus(); minimum:SetText("8"); S.Render(); eq(minimum:GetText(), "8")
 client.settings.panel:Hide(); eq(SniperDB.minQty, 8); eq(minimum:HasFocus(), false)
@@ -1221,7 +1221,9 @@ end
 -- Quantity aggression uses the selected item's stack size and matching supply,
 -- not the number of listings, total market supply or units owned by the buyer.
 do
-    local panel = client.settings.panel
+    local canvas = client.settings.panel
+    local panel = minimum.parent
+    eq(panel.parent, canvas)
     eq(client.settings.name, "Sniper"); eq(find("Texture", "Aggression").parent, panel)
     local dropdown = find("DropdownButton")
     local modes = dropdown.options
@@ -1245,11 +1247,11 @@ do
     quantity(101, 101)
     modes[2].choose(); quantity(60, 60); quantity(61, 55); quantity(70, 63)
     row.limit = 51; quantity(100, 46); row.limit = nil
-    modes[3].choose(); quantity(20, 20); quantity(21, 15); quantity(60, 42); quantity(61, 61)
-    modes[4].choose(); quantity(10, 10); quantity(11, 6); quantity(20, 10); quantity(21, 21)
+    modes[3].choose(); quantity(20, 20); quantity(21, 15); quantity(60, 42); quantity(61, 43); quantity(200, 140)
+    modes[4].choose(); quantity(10, 10); quantity(11, 6); quantity(20, 10); quantity(21, 11); quantity(200, 100)
     client.stacks[id] = 5
-    quantity(2, 2); quantity(3, 2); quantity(5, 3); quantity(6, 6)
-    modes[3].choose(); quantity(5, 5); quantity(6, 5); quantity(15, 11); quantity(16, 16)
+    quantity(2, 2); quantity(3, 2); quantity(5, 3); quantity(6, 3)
+    modes[3].choose(); quantity(5, 5); quantity(6, 5); quantity(15, 11); quantity(16, 12)
     modes[2].choose(); quantity(15, 15); quantity(16, 15)
     local maxStack = C_Item.GetItemMaxStackSizeByID
     C_Item.GetItemMaxStackSizeByID = nil; quantity(20, 18)
@@ -1262,8 +1264,24 @@ do
     client.commodities[id] = { tier(id, 11, 450), tier(id, 5, 300), tier(id, 20, 600) }
     manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
     eq(S.scan.match.quantity, 15); eq(S.scan.match.total, 6000)
+    -- The title-bar shortcut edits the same controls without interrupting the offer.
+    local cog = SniperSettingsButton
+    eq(cog.parent.parent, SniperFrame); eq(cog.points.RIGHT.relative, cog.parent)
+    eq(cog:GetNormalTexture().texture, "Interface\\WorldMap\\GEAR_64GREY")
+    cog:fire("OnEnter"); eq(client.tooltip, "Sniper Settings"); cog:fire("OnLeave")
+    canvas:Hide(); cog:Click()
+    local window = SniperSettingsFrame
+    eq(window:IsVisible(), true); eq(window.raised, true); eq(window.toplevel, true)
+    eq(window:GetFrameStrata(), "DIALOG"); eq(UISpecialFrames[#UISpecialFrames], "SniperSettingsFrame")
+    eq(panel.parent, window); eq(dropdown:IsVisible(), true); eq(modes[2].selected(), true)
+    local created = #client.frames
+    cog:Click(); eq(#client.frames, created); eq(S.scan.match.quantity, 15)
+    modes[4].choose(); eq(S.scan.match.quantity, 8)
     modes[1].choose(); eq(S.scan.match.quantity, 16)
-    modes[3].choose(); client.commodities[id][1].quantity = 10
+    modes[3].choose(); eq(S.scan.match.quantity, 12)
+    window:Hide(); eq(panel.parent, canvas); eq(S.scan.match.quantity, 12)
+    canvas:Show(); eq(modes[3].selected(), true)
+    client.commodities[id][1].quantity = 10
     client.key(); eq(client.quotes[#client.quotes][2], 11)
     local pending = S.scan.pending.order
     eq(pending.levels[2].quantity, 6); eq(pending.total, 4200)
@@ -1282,12 +1300,18 @@ do
     local label = find("Texture", "Maximum Quantity").parent
     local description = find("Texture", "Smaller orders can still go through if another buyer gets some of the items first.")
     eq(label.parent, panel); eq(description.points.TOPLEFT.y < label.points.TOPLEFT.y, true)
+    canvas:Hide(); cog:Click(); eq(panel.parent, window)
     eq(dropdown.points.TOPLEFT.relative, description)
     local before = #client.frames
+    eq(SniperQuantityEditorUnlocked, nil)
     for i = 1, 4 do label:Click() end
     eq(#client.frames, before); label:Click()
     local editor = find("Texture", "stacks match.").parent
     eq(editor.parent, panel); eq(editor:IsVisible(), true)
+    eq(SniperQuantityEditorUnlocked, true)
+    before = #client.frames
+    for i = 1, 5 do label:Click() end
+    eq(#client.frames, before)
     local boxes = {}
     for _, frame in ipairs(client.frames) do
         if frame.kind == "EditBox" and frame.parent == editor then boxes[#boxes + 1] = frame end
@@ -1304,24 +1328,45 @@ do
     submit(stacks, "-1"); eq(stacks:GetText(), "1.5")
     submit(stacks, "7", "OnEscapePressed"); eq(stacks:GetText(), "1.5")
     modes[3].choose(); eq(percent:GetText(), "70"); eq(stacks:GetText(), "1")
-    submit(stacks, "3"); eq(stacks:GetText(), "1")
+    submit(stacks, "4"); eq(stacks:GetText(), "4"); quantity(20, 20); quantity(21, 15); quantity(50, 35)
+    submit(stacks, "1")
     percent:SetFocus(); percent:SetText("60"); modes[4].choose()
     eq(percent:GetText(), "50"); eq(stacks:GetText(), "0.5")
+    submit(stacks, "2"); quantity(10, 10); quantity(11, 6); quantity(100, 50)
     submit(stacks, "0.25"); submit(percent, "40")
     modes[3].choose(); eq(percent:GetText(), "60"); eq(stacks:GetText(), "1")
     modes[2].choose(); eq(percent:GetText(), "80"); eq(stacks:GetText(), "1.5")
     modes[1].choose(); eq(percent:IsEnabled(), false); eq(stacks:IsEnabled(), false); quantity(80, 80)
-    modes[4].choose(); panel:Hide(); panel:Show(); eq(editor:IsShown(), false)
+    modes[4].choose(); minimum:SetFocus(); minimum:SetText("2")
+    canvas:Show(); eq(window:IsShown(), false); eq(panel.parent, canvas); eq(editor:IsVisible(), true)
+    eq(minimum:HasFocus(), false); eq(SniperDB.minQty, 2); submit(minimum, "")
     eq(SniperDB.aggression.quantity, "Low"); eq(SniperDB.aggression.Low.stacks, 0.25)
     eq(SniperDB.aggression.High.percent, 80); eq(SniperDB.aggression.Medium.percent, 60)
     quantity(5, 2)
-    -- A fresh settings panel loads the character's rules without revealing the editor.
+    canvas:Hide(); cog:Click(); eq(panel.parent, window)
+    eq(editor:IsVisible(), true); eq(percent:GetText(), "40"); eq(stacks:GetText(), "0.25")
+    SniperFrame:Hide(); eq(window:IsShown(), false); eq(panel.parent, canvas)
+    S.Show(); canvas:Show(); eq(dropdown:IsVisible(), true); eq(modes[4].selected(), true)
+    -- Rebuilding settings after a reload restores the editor without another five clicks.
     S.RegisterSettings()
     local restored = find("DropdownButton", nil, 2).options
+    local restoredEditor = find("Texture", "stacks match.", 2).parent
+    eq(restoredEditor:IsVisible(), true); eq(restoredEditor.parent.parent, client.settings.panel)
+    eq(find("EditBox", nil, 1, restoredEditor):GetText(), "40")
+    eq(find("EditBox", nil, 2, restoredEditor):GetText(), "0.25")
     eq(restored[4].selected(), true); quantity(5, 2)
     restored[2].choose(); quantity(8, 7)
     restored[3].choose(); quantity(10, 6)
     restored[1].choose(); quantity(10, 10)
+    eq(find("EditBox", nil, 1, restoredEditor):IsEnabled(), false)
+    -- A different character gets the account unlock but not the first character's rules.
+    local saved = SniperDB
+    SniperDB = {}
+    S.RegisterSettings()
+    local otherEditor = find("Texture", "stacks match.", 3).parent
+    eq(otherEditor:IsVisible(), true); eq(find("EditBox", nil, 1, otherEditor):IsEnabled(), false)
+    eq(SniperDB.aggression.quantity, "Maximum"); eq(SniperDB.aggression.Low, nil)
+    SniperDB = saved
 end
 
 print("Sniper: " .. checks .. " checks passed")

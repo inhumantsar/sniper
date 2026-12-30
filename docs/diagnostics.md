@@ -16,7 +16,7 @@ Each **BUY** activation on an offer creates one `kind = "buy"` entry. Each **Pla
 
 - `id`, server `time`, `itemID`, `name`, `auto`, limits, and `money` describe the click. All prices and totals are integer copper.
 - `preview` records the displayed offer, its `ageMs` since observation, and the search duration `searchMs`.
-- Commodity snapshots include `aggression`, `stackSize` when available for a non-maximum preset, and `buyPercent` when the selected stack range matched. `available` is the qualifying supply before purchase limits.
+- Commodity snapshots include `aggression`, `stackSize` when available for a non-maximum preset, and `buyPercent` when matching supply exceeded the selected threshold. `available` is the qualifying supply before purchase limits.
 - `refreshed` records a change that occurred during a mouse press.
 - `current` and `market` record the cached order and lowest observed price at validation, including rejected supply.
 - `quote` records the server's unit price and total alongside funds and limits at quote time.

@@ -62,16 +62,16 @@ Commodity prices move fast. When you click **BUY**, WoW locks in a quote for the
 
 ### Choosing how much to buy
 
-If someone buys a few units just before your order reaches the Auction House, there might not be enough left at your price. To leave some room for other buyers, go to **Settings → AddOns → Sniper → Aggression → Maximum Quantity**.
+If another buyer gets a few units first, there might not be enough left at your price. To request a smaller order, click the **cog** in Sniper’s title bar and choose **Aggression → Maximum Quantity**. You can also open the same settings under **Settings → AddOns → Sniper**.
 
 | Maximum Quantity | When it applies | How much Sniper requests |
 | --- | --- | --- |
 | **Maximum** (default) | Always | All matching units, up to **Max Qty** |
 | **High** | More than 3 stacks | 90% of the maximum |
-| **Medium** | More than 1 stack, up to 3 | 70% of the maximum |
-| **Low** | More than half a stack, up to 1 | 50% of the maximum |
+| **Medium** | More than 1 stack | 70% of the maximum |
+| **Low** | More than half a stack | 50% of the maximum |
 
-Only the selected setting applies. Outside its range, Sniper requests the maximum. It counts units at or below **Max Price**, excluding your own listings, and uses the item's actual stack size. For example, 21 Silk Cloth is just over one stack. With **Medium** and no **Max Qty**, Sniper requests 15 cloth (70% of 21, rounded up).
+At or below the selected threshold, Sniper requests the maximum. Above it, the percentage applies no matter how many stacks match. Sniper counts units at or below **Max Price**, excluding your own listings, and uses the item's actual stack size. For example, with **Low** and no **Max Qty**, Sniper requests 31 of 61 matching Silk Cloth (50% rounded up).
 
 Under **Aggression**, set **Min Qty** above `1` to skip small orders and potential lures. This minimum applies to every watch. Sniper rounds up to that minimum when possible. If there aren't enough matching units, or **Max Qty** or a retry cap is lower than **Min Qty**, Sniper still updates **Price** but skips the order. Leave **Min Qty** blank or enter `0` to accept any quantity.
 

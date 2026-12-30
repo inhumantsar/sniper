@@ -88,6 +88,7 @@ test('Sniper manifest registers each shipped Lua module once', () => {
   assert.deepEqual(scripts.sort(), readdirSync(dir).filter((path) => path.endsWith('.lua')).sort());
   assert.match(toc, /^## Title: Sniper$/m);
   assert.match(toc, /^## SavedVariablesPerCharacter: SniperDB$/m);
+  assert.match(toc, /^## SavedVariables: SniperQuantityEditorUnlocked$/m);
 });
 
 test('production bumps reset lower components; beta progression ignores the bump', () => {

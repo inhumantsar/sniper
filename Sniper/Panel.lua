@@ -177,28 +177,46 @@ local function makeBuy(content)
     end)
 end
 
-local function create()
-    panel = CreateFrame("Frame", "SniperFrame", UIParent, "BasicFrameTemplateWithInset")
-    S.panel = panel
-    panel:Hide()
-    panel:SetSize(WIDTH, HEIGHT)
+function S.CreateWindow(name, caption, width, height)
+    local frame = CreateFrame("Frame", name, UIParent, "BasicFrameTemplateWithInset")
+    frame:Hide()
+    frame:SetSize(width, height)
     -- Let the client bring the whole window forward when any child is clicked.
-    panel:SetToplevel(true)
-    panel:SetClampedToScreen(true)
-    panel:EnableMouse(true)
-    panel:SetMovable(true)
-    panel:RegisterForDrag("LeftButton")
-    panel:SetScript("OnDragStart", panel.StartMoving)
-    panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
+    frame:SetToplevel(true)
+    frame:SetClampedToScreen(true)
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:RegisterForDrag("LeftButton")
+    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    local title = CreateFrame("Frame", nil, frame)
+    title:SetPoint("TOPLEFT", 0, 0)
+    title:SetSize(width - 30, 24)
+    S.Label(title, caption, 15, -4, 220, "LEFT")
+    return frame, title
+end
+
+local function create()
+    local title
+    panel, title = S.CreateWindow("SniperFrame", "Sniper", WIDTH, HEIGHT)
+    S.panel = panel
     panel:SetScript("OnMouseDown", S.ClearFocus)
     panel:SetScript("OnHide", function()
+        S.CloseSettings()
         scan.prices = {}
         S.Stop()
     end)
-    local title = CreateFrame("Frame", nil, panel)
-    title:SetPoint("TOPLEFT", 0, 0)
-    title:SetSize(WIDTH - 30, 24)
-    S.Label(title, "Sniper", 15, -4, 140, "LEFT")
+    local cog = CreateFrame("Button", "SniperSettingsButton", title)
+    cog:SetSize(22, 22)
+    cog:SetPoint("RIGHT", title, "RIGHT", 0, 0)
+    local gear = "Interface\\WorldMap\\GEAR_64GREY"
+    cog:SetNormalTexture(gear)
+    cog:GetNormalTexture():SetVertexColor(1, 0.82, 0.35)
+    cog:SetPushedTexture(gear)
+    cog:GetPushedTexture():SetVertexColor(0.8, 0.6, 0.2)
+    cog:SetHighlightTexture(gear, "ADD")
+    cog:SetScript("OnClick", S.OpenSettings)
+    S.Tooltip(cog, "Sniper Settings", "Adjust how much Sniper buys.")
 
     local content = CreateFrame("Frame", nil, panel)
     content:SetPoint("TOPLEFT", panel.InsetBg, "TOPLEFT", MARGIN, -MARGIN)

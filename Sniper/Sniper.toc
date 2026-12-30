@@ -3,6 +3,7 @@
 ## Notes: Watch Auction House prices and buy a match with one click.
 ## Version: 0.2.0
 ## Category-enUS: Auctions
+## SavedVariables: SniperQuantityEditorUnlocked
 ## SavedVariablesPerCharacter: SniperDB
 ## OptionalDeps: Auctionator
 ## IconTexture: Interface\Icons\Ability_Hunter_SniperShot

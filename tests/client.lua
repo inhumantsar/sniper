@@ -65,6 +65,7 @@ function widget:IsShown() return self.shown end
 function widget:IsVisible() return self.shown and (not self.parent or self.parent:IsVisible()) end
 function widget:SetShown(v) if v then self:Show() else self:Hide() end end
 function widget:SetToplevel(value) self.toplevel = value end
+function widget:SetParent(parent) self.parent = parent end
 function widget:SetFrameStrata(strata) self.strata = strata end
 function widget:GetFrameStrata() return self.strata end
 function widget:Raise() self.raised = true end
@@ -147,6 +148,7 @@ function widget:SetupMenu(build)
             choose = function() choose(value) end }
     end })
 end
+UISpecialFrames = {}
 UIParent = CreateFrame("Frame")
 AuctionHouseFrame = CreateFrame("Frame")
 AuctionHouseFrame:SetFrameStrata("HIGH")

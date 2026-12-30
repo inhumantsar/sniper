@@ -103,7 +103,7 @@ function S.MarketPrice(id, key, commodity)
 end
 
 local function commodityLimit(order)
-    local mode, percent, threshold, through = S.QuantityRule()
+    local mode, percent, threshold = S.QuantityRule()
     local supply = order.available
     local maximum = math.min(supply, order.row.limit or supply)
     order.aggression = mode
@@ -114,9 +114,8 @@ local function commodityLimit(order)
     if not size or size <= 0 then size = select(8, C_Item.GetItemInfo(id)) end -- itemStackCount
     if not size or size <= 0 then return maximum end
     order.stackSize = size
-    -- The band uses all matching supply; the percentage uses the watch's remaining cap.
-    local stacks = supply / size
-    if stacks <= threshold or (through and stacks > through) then return maximum end
+    -- Test all matching supply, then scale only what the watch can still buy.
+    if supply / size <= threshold then return maximum end
     order.buyPercent = percent
     local target = math.ceil(maximum * percent / 100)
     return math.min(maximum, math.max(target, SniperDB.minQty or 1))
