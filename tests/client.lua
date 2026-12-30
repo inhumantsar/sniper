@@ -103,10 +103,10 @@ function CreateFrame(kind, name, parent, template)
     end
     return f
 end
-function M.find(kind, text, n)
+function M.find(kind, text, n, parent)
     n = n or 1
     for _, f in ipairs(M.frames) do
-        if f.kind == kind and (not text or f.text == text) then
+        if f.kind == kind and (not text or f.text == text) and (not parent or f.parent == parent) then
             n = n - 1
             if n == 0 then return f end
         end

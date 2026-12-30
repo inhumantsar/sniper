@@ -84,6 +84,44 @@ local function createEditor(panel, dropdown, changed)
     return editor, refresh, finishEditing
 end
 
+local minimum
+
+function S.RefreshMinimum()
+    if not minimum then return end
+    minimum:SetEnabled(not S.scan.pending and not S.scan.post)
+    if not minimum:HasFocus() then
+        local text = tostring(SniperDB.minQty or "")
+        if minimum:GetText() ~= text then minimum:SetText(text) end
+    end
+end
+
+local function createMinimum(panel)
+    local tip = "Smallest order to buy across all watches. Leave blank or enter 0 to accept any quantity."
+    local label = S.Label(panel, "Min Qty", 16, -186, 80, "LEFT")
+    S.LabelTooltip(panel, label, "Min Qty", tip)
+    S.Label(panel, "Set this above 1 to avoid buying small amounts and potential lures.",
+        16, -208, 580, "LEFT", "GameFontHighlight")
+    minimum = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    minimum:SetPoint("TOPLEFT", 21, -234)
+    minimum:SetSize(145, 24)
+    minimum:SetAutoFocus(false)
+    minimum:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    minimum:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    minimum:SetScript("OnEscapePressed", function(self)
+        self:SetText(tostring(SniperDB.minQty or ""))
+        self:ClearFocus()
+    end)
+    minimum:SetScript("OnEditFocusLost", function(self)
+        self:HighlightText(0, 0)
+        local value, err = S.Quantity(self:GetText())
+        if err then S.Notify("Min Qty must be a whole number, or blank for any quantity.")
+        else S.SetMinimum(value ~= 0 and value or nil) end
+        S.RefreshMinimum()
+    end)
+    S.Tooltip(minimum, "Min Qty", tip)
+    S.RefreshMinimum()
+end
+
 function S.RegisterSettings()
     local settings = SniperDB.aggression
     if type(settings) ~= "table" then settings = {}; SniperDB.aggression = settings end
@@ -96,16 +134,18 @@ function S.RegisterSettings()
 
     local panel = CreateFrame("Frame")
     S.Label(panel, "Aggression", 16, -16, 300, "LEFT", "GameFontNormalLarge")
-    S.Label(panel, "Smaller orders can still go through if another buyer gets some of the items first.",
-        16, -44, 580, "LEFT", "GameFontHighlight")
     local label = CreateFrame("Button", nil, panel)
-    label:SetPoint("TOPLEFT", 16, -80)
-    label:SetSize(80, 20)
-    S.Label(label, "Quantity", 0, 0, 80, "LEFT")
+    label:SetPoint("TOPLEFT", 16, -52)
+    label:SetSize(150, 20)
+    S.Label(label, "Maximum Quantity", 0, 0, 150, "LEFT")
+    local description = S.Label(panel, "Smaller orders can still go through if another buyer gets some of the items first.",
+        16, -74, 580, "LEFT", "GameFontHighlight")
     local dropdown = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
-    dropdown:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
+    dropdown:SetPoint("TOPLEFT", description, "BOTTOMLEFT", 0, -8)
     dropdown:SetWidth(150)
     local summary = S.Label(panel, "", 16, -145, 580, "LEFT", "GameFontHighlightSmall")
+    createMinimum(panel)
+    panel:SetScript("OnShow", S.RefreshMinimum)
     local editor, refreshEditor, finishEditing
     local clicks = 0
     local function refresh()
@@ -137,6 +177,7 @@ function S.RegisterSettings()
         refresh()
     end)
     panel:SetScript("OnHide", function()
+        minimum:ClearFocus()
         clicks = 0
         if editor then finishEditing(); editor:Hide() end
     end)

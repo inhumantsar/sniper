@@ -9,7 +9,6 @@ local BUY_TOP = S.LIST_HEIGHT + MATCH_HEIGHT
 local LURE_TOP = BUY_TOP + BUY_HEIGHT + GAP
 local SCAN_TOP = LURE_TOP + SCAN_HEIGHT + GAP
 local SCAN_WIDTH = (S.LIST_WIDTH - GAP) / 2
-local LURE_WIDTH = (S.LIST_WIDTH - 2 * GAP) / 3
 -- Forever's InsetBg starts at (4, -24) and ends at (-6, 4).
 local WIDTH = 4 + MARGIN + S.LIST_WIDTH + MARGIN + 6
 local HEIGHT = 24 + MARGIN + SCAN_TOP + SCAN_HEIGHT + MARGIN + 4
@@ -79,6 +78,7 @@ local function animate()
 end
 
 function S.Render(errorMessage)
+    S.RefreshMinimum()
     if errorMessage then
         -- A purchase or lure can fail after the Auction House closes.
         if not panel or not panel:IsVisible() then S.Notify(errorMessage); return end
@@ -215,8 +215,8 @@ local function create()
     errorLabel:SetWordWrap(true)
     errorLabel:SetTextColor(1, 0.2, 0.2)
     makeBuy(content)
-    S.CreateLure(content, -LURE_TOP, LURE_WIDTH, SCAN_HEIGHT)
-    S.CreateSettings(content, -LURE_TOP, LURE_WIDTH, SCAN_HEIGHT, GAP)
+    S.CreateLure(content, -LURE_TOP, SCAN_WIDTH, SCAN_HEIGHT)
+    S.CreateLurePrice(content, SCAN_WIDTH + GAP, -LURE_TOP, SCAN_WIDTH, SCAN_HEIGHT)
     auto = S.Button(content, "Auto Scan", 0, -SCAN_TOP, SCAN_WIDTH, function()
         S.ClearFocus()
         if scan.auto or scan.recheck then S.Stop() else S.Start(true) end

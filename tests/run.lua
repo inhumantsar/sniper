@@ -22,7 +22,9 @@ eq(S.Money(5000, true), "50|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:1:0|t")
 eq(S.Average(5, 2), 3)
 eq(S.Average(4, 3), 1)
 local buy, manual, auto = SniperBuyButton, find("Button", "Manual Scan"), find("Button", "Auto Scan")
-local input, rows, history = find("EditBox", nil, 11), SniperDB.items, SniperDB.history
+local firstRow = find("CheckButton").parent
+local input = find("EditBox", nil, 1, find("Button", "Add").parent)
+local rows, history = SniperDB.items, SniperDB.history
 local attempts = SniperDB.attempts
 local function lastAttempt(status, reason)
     local attempt = attempts[#attempts]
@@ -99,8 +101,8 @@ local function scanning(index)
 end
 eq(market(1), "")
 eq(bought(1), "0")
-submit(find("EditBox"), "2g", "OnEscapePressed")
-submit(find("EditBox"), "bad")
+submit(firstRow.price, "2g", "OnEscapePressed")
+submit(firstRow.price, "bad")
 eq(rows[1].price, 500)
 local key = C_AuctionHouse.MakeItemKey(12)
 client.items[12] = {
@@ -217,8 +219,8 @@ eq(client.quotes[quotes][2], 1); eq(S.scan.pending.order.total, 500)
 event("COMMODITY_PRICE_UNAVAILABLE"); status("Watching")
 nextOffer(); eq(S.scan.match.total, 500)
 eq(errorLabel:GetText(), "")
-submit(find("EditBox"), "4s"); status("Watching"); client.key(); eq(#client.quotes, quotes)
-submit(find("EditBox"), "5s"); nextOffer(); buy:Click(); event("COMMODITY_PRICE_UPDATED", 500, 500)
+submit(firstRow.price, "4s"); status("Watching"); client.key(); eq(#client.quotes, quotes)
+submit(firstRow.price, "5s"); nextOffer(); buy:Click(); event("COMMODITY_PRICE_UPDATED", 500, 500)
 event("COMMODITY_PURCHASE_FAILED"); eq(rows[1].limit, 1)
 purchaseError("Purchase failed.")
 eq(lastAttempt("failed", "purchase_failed").stage, "confirm")
@@ -267,18 +269,18 @@ eq(#rows, 20); eq(find("Slider").value, 15)
 find("Button", "Remove"):Click(); eq(#rows, 19); eq(find("Slider").value, 14)
 input:SetFocus(); ChatFrameUtil.InsertLink("|Hitem:11|h[Duplicate]|h"); find("Button", "Add"):Click()
 eq(find("Slider").value, 0); eq(#rows, 19)
-submit(find("EditBox", nil, 2), "")
+submit(firstRow.limit, "")
 manual:Click(); wait(1.21); wait(13); status("Stopped")
 auto:Click(); eq(auto:GetText(), "Stop")
 nextOffer(); auto:Click(); status("Stopped"); eq(auto:GetText(), "Auto Scan")
 local sent = #client.sent; wait(20); eq(#client.sent, sent)
 -- Edits must invalidate the actual offer, not only its display.
 manual:Click(); nextOffer()
-submit(find("EditBox"), ""); status("Stopped")
+submit(firstRow.price, ""); status("Stopped")
 eq(rows[1].enabled, true); eq(S.scan.match, nil)
-submit(find("EditBox"), "5s")
+submit(firstRow.price, "5s")
 eq(rows[1].price, 500); eq(rows[1].enabled, true)
-submit(find("EditBox", nil, 2), "4")
+submit(firstRow.limit, "4")
 client.commodities[11] = { tier(11, 3, 400), tier(11, 2, 450) }
 manual:Click(); nextOffer()
 eq(S.scan.match.quantity, 4); eq(S.scan.match.total, 1650)
@@ -330,7 +332,7 @@ wait(1.21); event("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED"); eq(market(2), "")
 auto:Click()
 -- Native errors appear in red without hiding the next actionable offer.
 client.money = 10000; client.items[12][2].buyoutAmount = 10000
-submit(find("EditBox", nil, 2), "1")
+submit(firstRow.limit, "1")
 manual:Click(); nextOffer(); wait(1.21); event("ITEM_SEARCH_RESULTS_UPDATED", key)
 buy:Click(); status("Buying")
 AuctionHouseUtil = { GetErrorText = function(code) if code == 42 then return "Item not found." end end }
@@ -350,7 +352,7 @@ eq(lastAttempt("failed", "auction_error").events[1].a, 99)
 manual:Click(); eq(found:GetText(), ""); eq(errorLabel:GetText(), "")
 -- Three eligible rows: highlight before every delay, including auto wraparound.
 S.Stop()
-submit(find("EditBox", nil, 6), "1")
+submit(find("CheckButton", nil, 3).parent.limit, "1")
 local function threeRows(button, after)
     button:Click()
     for i, id in ipairs({ 11, 12, 13 }) do
@@ -368,17 +370,22 @@ threeRows(auto, 1)
 find("CheckButton", nil, 2):Click(); scanning(1)
 find("CheckButton", nil, 1):Click(); scanning(3)
 auto:Click(); scanning()
--- Lure controls and Min Qty share one row above the scan buttons.
+-- The lure controls line up with the scan buttons. Min Qty lives in AddOn settings.
 local lure = find("Button", "Plant Lure")
-local lurePrice, minimum = find("EditBox", nil, 12), find("EditBox", nil, 13)
+local lurePrice = find("EditBox", nil, 1, content)
+local minimum = find("EditBox", nil, 1, client.settings.panel)
 local priceLabel, minLabel = find("Texture", "Lure Price"), find("Texture", "Min Qty")
 eq(lure.points.TOPLEFT.x, auto.points.TOPLEFT.x)
 eq(lure.points.TOPLEFT.y, buy.points.TOPLEFT.y - buy.height - 8)
 eq(lure.points.TOPLEFT.y - lure.height - 8, auto.points.TOPLEFT.y)
 eq(priceLabel.points.TOPLEFT.x, lure.width + 8)
-eq(lurePrice.points.TOPLEFT.y, minimum.points.TOPLEFT.y)
-eq(lurePrice.points.TOPLEFT.x + lurePrice.width + 8, minLabel.points.TOPLEFT.x)
-eq(minimum.points.TOPLEFT.x + minimum.width, group.width)
+eq(lure.width, auto.width); eq(priceLabel.points.TOPLEFT.x, manual.points.TOPLEFT.x)
+eq(lurePrice.points.TOPLEFT.x + lurePrice.width, group.width)
+eq(minLabel.parent, client.settings.panel)
+eq(find("Texture", "Set this above 1 to avoid buying small amounts and potential lures.").parent, minLabel.parent)
+minimum:SetFocus(); minimum:SetText("8"); S.Render(); eq(minimum:GetText(), "8")
+client.settings.panel:Hide(); eq(SniperDB.minQty, 8); eq(minimum:HasFocus(), false)
+client.settings.panel:Show(); eq(minimum:GetText(), "8"); submit(minimum, "")
 eq(lure:IsEnabled(), false); eq(minimum:GetText(), ""); eq(SniperDB.minQty, nil)
 eq(lurePrice:GetText(), ""); eq(SniperDB.lurePrice, nil)
 submit(lurePrice, "4.5s"); eq(SniperDB.lurePrice, 450); eq(lurePrice:GetText(), "4s 50c")
@@ -399,7 +406,7 @@ wait(1.21); event("ITEM_SEARCH_RESULTS_UPDATED", key); eq(buy:IsEnabled(), false
 -- Four units match, but a one-unit watch would violate the minimum.
 S.Stop(); submit(minimum, "4"); manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
 eq(S.scan.match, nil); eq(rows[1].limit, 1)
-S.Stop(); submit(find("EditBox", nil, 2), "4"); manual:Click(); nextOffer()
+S.Stop(); submit(firstRow.limit, "4"); manual:Click(); nextOffer()
 eq(S.scan.match.available, 4); eq(S.scan.match.quantity, 4)
 submit(minimum, "5"); eq(buy:IsEnabled(), false)
 submit(minimum, "0"); eq(SniperDB.minQty, nil); eq(minimum:GetText(), "")
@@ -411,7 +418,7 @@ local quoteCount = #client.quotes
 buy:Click(); eq(#client.quotes, quoteCount); eq(buy:IsEnabled(), false)
 eq(lastAttempt("failed", "below_min_qty").minQty, 4); eq(attempts[#attempts].current.available, 3)
 S.Stop(); submit(minimum, "")
-submit(find("EditBox", nil, 2), "1")
+submit(firstRow.limit, "1")
 
 local function queueLure()
     local posts, reads = #client.posts, client.bagReads
@@ -461,7 +468,7 @@ purchaseError("Auction House busy.")
 eq(lastAttempt("failed", "queue_timeout").stage, "queued")
 lure:fire("OnMouseDown"); commodity.guid = "replacement"; event("BAG_UPDATE", 2)
 lure:Click(); eq(#client.posts, 0); purchaseError("Bags changed. Nothing posted.")
-lure:fire("OnMouseDown"); submit(find("EditBox"), "5s 1c"); lure:Click(); eq(#client.posts, 0)
+lure:fire("OnMouseDown"); submit(firstRow.price, "5s 1c"); lure:Click(); eq(#client.posts, 0)
 purchaseError("Lure target changed. Nothing posted.")
 lure:fire("OnEnter"); eq(client.tooltip, "Plant 1x Item 11 @ 5s 1c")
 eq(client.tooltipLines[1]:find("Sells 1 item from your bags at a low price to bait undercutters", 1, true) ~= nil, true)
@@ -1026,7 +1033,7 @@ eq(SniperDB.history, savedHistory); eq(S.session, session); eq(#client.sent, sen
 eq(S.scan.status, "Stopped"); eq(buy:IsEnabled(), false)
 -- A watchlist replacement stops a scan and invalidates queued sales and stale Add results.
 client.uncached = 999; submit(input, "999")
-submit(find("EditBox"), "5s"); eq(S.Eligible(imported[1]), true)
+submit(firstRow.price, "5s"); eq(S.Eligible(imported[1]), true)
 -- Keep the same recipe open across successive scans, even when the public
 -- Auctionator cache lags behind, then accept a newer price from Auctionator.
 S.Start(true)
@@ -1110,8 +1117,8 @@ eq(client.tooltipLines[1], "Sells 1 item from your bags at a low price to bait u
 eq(type(client.tooltipLines[2]), "string"); lure:fire("OnLeave")
 lurePrice:fire("OnEnter"); eq(client.tooltip, "Lure Price"); eq(#client.tooltipLines, 1); lurePrice:fire("OnLeave")
 minimum:fire("OnEnter"); eq(client.tooltip, "Min Qty"); eq(#client.tooltipLines, 1); minimum:fire("OnLeave")
-find("EditBox"):fire("OnEnter"); eq(client.tooltip, "Max Price"); eq(#client.tooltipLines, 1); find("EditBox"):fire("OnLeave")
-find("EditBox", nil, 2):fire("OnEnter"); eq(client.tooltip, "Max Qty"); eq(#client.tooltipLines, 1); find("EditBox", nil, 2):fire("OnLeave")
+firstRow.price:fire("OnEnter"); eq(client.tooltip, "Max Price"); eq(#client.tooltipLines, 1); firstRow.price:fire("OnLeave")
+firstRow.limit:fire("OnEnter"); eq(client.tooltip, "Max Qty"); eq(#client.tooltipLines, 1); firstRow.limit:fire("OnLeave")
 find("Button", "Remove"):fire("OnEnter"); eq(client.tooltip, "Remove"); eq(#client.tooltipLines, 1); find("Button", "Remove"):fire("OnLeave")
 snipe:fire("OnEnter"); eq(client.tooltip, "Snipe Recipe Materials"); eq(#client.tooltipLines, 2); snipe:fire("OnLeave")
 -- A shortcut follows the stock pane's current item, even after Sniper is closed.
@@ -1270,7 +1277,10 @@ do
     eq(S.scan.match.quantity, 1); modes[1].choose(); eq(S.scan.match.quantity, 1); S.Stop()
 
     -- The five-click editor belongs to Settings, not the Auction House panel.
-    local label = find("Texture", "Quantity").parent
+    local label = find("Texture", "Maximum Quantity").parent
+    local description = find("Texture", "Smaller orders can still go through if another buyer gets some of the items first.")
+    eq(label.parent, panel); eq(description.points.TOPLEFT.y < label.points.TOPLEFT.y, true)
+    eq(dropdown.points.TOPLEFT.relative, description)
     local before = #client.frames
     for i = 1, 4 do label:Click() end
     eq(#client.frames, before); label:Click()

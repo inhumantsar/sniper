@@ -62,9 +62,9 @@ Commodity prices move fast. When you click **BUY**, WoW locks in a quote for the
 
 ### Choosing how much to buy
 
-If someone buys a few units just before your order reaches the Auction House, there might not be enough left at your price. To leave some room for other buyers, go to **Settings → AddOns → Sniper → Aggression → Quantity**.
+If someone buys a few units just before your order reaches the Auction House, there might not be enough left at your price. To leave some room for other buyers, go to **Settings → AddOns → Sniper → Aggression → Maximum Quantity**.
 
-| Quantity | When it applies | How much Sniper requests |
+| Maximum Quantity | When it applies | How much Sniper requests |
 | --- | --- | --- |
 | **Maximum** (default) | Always | All matching units, up to **Max Qty** |
 | **High** | More than 3 stacks | 90% of the maximum |
@@ -73,7 +73,7 @@ If someone buys a few units just before your order reaches the Auction House, th
 
 Only the selected setting applies. Outside its range, Sniper requests the maximum. It counts units at or below **Max Price**, excluding your own listings, and uses the item's actual stack size. For example, 21 Silk Cloth is just over one stack. With **Medium** and no **Max Qty**, Sniper requests 15 cloth (70% of 21, rounded up).
 
-**Min Qty** sets the smallest order you'll accept across all watches. Sniper rounds up to that minimum when possible. If there aren't enough matching units, or **Max Qty** or a retry cap is lower than **Min Qty**, Sniper still updates **Price** but skips the order. Leave **Min Qty** blank or enter `0` to accept any quantity.
+Under **Aggression**, set **Min Qty** above `1` to skip small orders and potential lures. This minimum applies to every watch. Sniper rounds up to that minimum when possible. If there aren't enough matching units, or **Max Qty** or a retry cap is lower than **Min Qty**, Sniper still updates **Price** but skips the order. Leave **Min Qty** blank or enter `0` to accept any quantity.
 
 ### Individual Items (Gear, Recipes, etc.)
 For non-commodity items, each **BUY** click buys one full auction at its buyout price—never a partial bid or a different listing. Watches match by base item, making Sniper best suited for trade goods, consumables, and standard items rather than specific random-enchant suffixes or item-level variants.

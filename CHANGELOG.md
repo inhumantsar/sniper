@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Choose **Maximum**, **High**, **Medium**, or **Low** in **Settings → AddOns → Sniper → Aggression → Quantity** to leave some matching supply for competing buyers. Orders and retries now respect **Min Qty** even when **Max Qty** is lower.
+- Choose **Maximum**, **High**, **Medium**, or **Low** under **Settings → AddOns → Sniper → Aggression → Maximum Quantity** to leave some matching supply for competing buyers.
+- Move **Min Qty** from the Auction House panel to **Aggression** settings. Orders and retries respect this minimum even when **Max Qty** is lower.
 
 ## [0.2.0] - 2026-12-30
 

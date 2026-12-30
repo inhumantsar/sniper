@@ -4,7 +4,7 @@ S.LIST_WIDTH, S.LIST_HEIGHT = 472, 59 + HEIGHT * VISIBLE
 local PADDING, SCROLL_SPACE = 6, 16
 local MARKET_X, MARKET_WIDTH, BOUGHT_X = 299, 64, 369
 local TABLE_WIDTH = S.LIST_WIDTH - 2 * PADDING
-local list, input, addButton, remove, scrollbar, empty, hint, boughtHeader, lurePrice, minimum
+local list, input, addButton, remove, scrollbar, empty, hint, boughtHeader, lurePrice
 local cells, offset, selected, loading = {}, 0
 
 local function inputBox(parent, x, y, width)
@@ -49,8 +49,6 @@ function S.DrawRows()
     empty:SetShown(#rows == 0)
     lurePrice:SetEnabled(not busy)
     setValue(lurePrice, S.Money(SniperDB.lurePrice))
-    minimum:SetEnabled(not busy)
-    setValue(minimum, SniperDB.minQty and tostring(SniperDB.minQty) or "")
     input:SetEnabled(not busy)
     addButton:SetEnabled(not busy)
     remove:SetEnabled(selected ~= nil and not busy)
@@ -86,7 +84,6 @@ end
 local function clearFocus()
     input:ClearFocus()
     lurePrice:ClearFocus()
-    minimum:ClearFocus()
     for _, cell in ipairs(cells) do
         cell.price:ClearFocus()
         cell.limit:ClearFocus()
@@ -123,33 +120,21 @@ local function focus(index, field)
     cells[index - offset][field]:SetFocus()
 end
 
-function S.CreateSettings(parent, y, width, height, gap)
-    local function field(column, label, tip, commit)
-        local x = column * (width + gap)
-        local caption = S.Label(parent, label, x, y - math.floor((height - 17) / 2), 68, "CENTER")
-        S.LabelTooltip(parent, caption, label, tip)
-        local box = inputBox(parent, x + 78, y - math.floor((height - 22) / 2), width - 78)
-        box:SetTextInsets(0, 6, 0, 0)
-        box:SetJustifyH("RIGHT")
-        box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-        box:SetScript("OnEditFocusLost", function(self)
-            self:HighlightText(0, 0)
-            commit(self:GetText())
-            S.DrawRows()
-        end)
-        S.Tooltip(box, label, tip)
-        return box
-    end
-
-    lurePrice = field(1, "Lure Price", "Optional listing price when planting a lure (e.g. 4g 50s). Leave blank to use the currently scanned item's Max Price. Never changes your buy limit.", function(text)
-        local value, err = S.Price(text)
+function S.CreateLurePrice(parent, x, y, width, height)
+    local tip = "Optional listing price when planting a lure (e.g. 4g 50s). Leave blank to use the currently scanned item's Max Price. Never changes your buy limit."
+    local label = S.Label(parent, "Lure Price", x, y - math.floor((height - 17) / 2), 68, "CENTER")
+    S.LabelTooltip(parent, label, "Lure Price", tip)
+    lurePrice = inputBox(parent, x + 78, y - math.floor((height - 22) / 2), width - 78)
+    lurePrice:SetTextInsets(0, 6, 0, 0)
+    lurePrice:SetJustifyH("RIGHT")
+    lurePrice:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    lurePrice:SetScript("OnEditFocusLost", function(self)
+        self:HighlightText(0, 0)
+        local value, err = S.Price(self:GetText())
         if err then S.Notify(err) else S.SetLurePrice(value) end
+        S.DrawRows()
     end)
-    minimum = field(2, "Min Qty", "Smallest order to buy. If fewer units are available or Max Qty is lower, Sniper skips the deal. Blank or 0 allows any quantity.", function(text)
-        local value, err = S.Quantity(text)
-        if err then S.Notify("Min Qty must be a whole number, or blank for any quantity.")
-        else S.SetMinimum(value ~= 0 and value or nil) end
-    end)
+    S.Tooltip(lurePrice, "Lure Price", tip)
 end
 
 local function edit(cell, index, key, x, width, parse, title, tip)
