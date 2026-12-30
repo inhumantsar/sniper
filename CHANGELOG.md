@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add the current auction to your watchlist with **Snipe** below **Buy** or beside **Buyout**.
+- Highlight the selected watch in gold so you can see which item **Remove** will affect.
 
 ## [0.1.1] - 2026-12-27
 

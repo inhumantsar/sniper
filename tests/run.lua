@@ -113,6 +113,13 @@ local second = find("CheckButton", nil, 2).parent
 second:Click(); scanning(); eq(second:GetHighlightTexture(), nil)
 manual:Click(); status("Watching"); scanning(1)
 second:Click(); scanning(1)
+do
+    local band = second.parent.selection
+    eq(band:IsShown(), true); eq(band.points.TOPLEFT.relative, second)
+    local paused = find("CheckButton", nil, 3)
+    paused:Click(); paused:Click()
+    eq(band.points.TOPLEFT.relative, second); scanning(1)
+end
 wait(1.19); eq(#client.sent, 0); scanning(1)
 client.throttled = true; wait(0.02); eq(#client.sent, 0)
 client.throttled = false; wait(0.01); eq(client.sent[1], 11)
@@ -247,7 +254,14 @@ local function checkTable(scrolling)
 end
 checkTable(false)
 submit(input, "16"); checkTable(true)
+do
+    local band = second.parent.selection
+    eq(band.points.TOPLEFT.relative.row.id, 16); eq(band.width, second.width)
+    find("Slider"):SetValue(0); eq(band:IsShown(), false)
+    find("Slider"):SetValue(1); eq(band:IsShown(), true); eq(band.points.TOPLEFT.relative.row.id, 16)
+end
 find("Button", "Remove"):Click(); eq(#rows, 5); checkTable(false)
+eq(second.parent.selection:IsShown(), false)
 for i = 16, 30 do submit(input, tostring(i)) end
 eq(#rows, 20); eq(find("Slider").value, 15)
 find("Button", "Remove"):Click(); eq(#rows, 19); eq(find("Slider").value, 14)

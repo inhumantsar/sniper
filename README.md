@@ -45,7 +45,7 @@ Open the Auction House and the Sniper panel appears automatically. Drag the titl
 3. **Start scanning:** Click **Manual Scan** for a single pass, or **Auto Scan** to keep scanning continuously (the button changes to **Stop** while running).
 4. **Grab the deal:** When a listing meets your rules, the **BUY** button lights up with the item, quantity, average unit price, and total cost. Click **BUY**—or bind **Sniper → Buy current match** in WoW's **Key Bindings** menu for faster sniping.
 
-> **Tip:** To stop watching an item, select its row and click **Remove**. Your purchase history for that item stays saved.
+> **Tip:** Click a row to select it. The gold band marks the item **Remove** will take off your list, not the item being scanned. The checkbox controls scanning. Removing a watch keeps its purchase history.
 
 Already viewing an auction? Click **Snipe** below **Buy** for commodities or beside **Buyout** for individual items. This adds a checked watch without buying anything. Set **Max Price** to get offers. If you already watch the item, Sniper selects it and keeps your settings.
 

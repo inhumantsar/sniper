@@ -54,12 +54,18 @@ function S.DrawRows()
     input:SetEnabled(not busy)
     addButton:SetEnabled(not busy)
     remove:SetEnabled(selected ~= nil and not busy)
+    list.selection:Hide()
     for i, cell in ipairs(cells) do
         local row = rows[offset + i]
         cell.row = row
         cell:SetShown(row ~= nil)
         cell.scanning:SetShown(row ~= nil and row == active)
         if row then
+            if row == selected then
+                list.selection:SetPoint("TOPLEFT", cell, "TOPLEFT")
+                list.selection:SetSize(width, HEIGHT)
+                list.selection:Show()
+            end
             local stats = S.session[row.id]
             cell.check:SetChecked(row.enabled)
             cell.check:SetEnabled(not busy)
@@ -351,6 +357,9 @@ function S.CreateList(panel)
     list:SetSize(TABLE_WIDTH, HEIGHT * VISIBLE)
     list:EnableMouse(true)
     list:EnableMouseWheel(true)
+    -- One gold band follows the selected watch, not a recycled row or the scan cursor.
+    list.selection = list:CreateTexture(nil, "BACKGROUND")
+    list.selection:SetColorTexture(1, 0.64, 0.02, 0.35)
     list:SetScript("OnMouseWheel", function(_, delta) scroll(offset - delta) end)
     list:SetScript("OnReceiveDrag", drop)
     list:SetScript("OnMouseDown", drop)
