@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 - Add the current auction to your watchlist with **Snipe** below **Buy** or beside **Buyout**.
 - Highlight the selected watch in gold so you can see which item **Remove** will affect.
 - Leave **Max Price** blank to track an item's lowest buyout in **Auto Scan** without getting purchase offers.
