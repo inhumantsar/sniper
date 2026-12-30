@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 - Open Sniper settings directly from the title-bar cog without leaving the Auction House. Once unlocked, the advanced quantity controls stay visible across characters.
 - **Low** and **Medium** keep using their percentages for all matching quantities above their thresholds, even for large listings.
 - Choose **Maximum**, **High**, **Medium**, or **Low** under **Settings → AddOns → Sniper → Aggression → Maximum Quantity** to leave some matching supply for competing buyers.
