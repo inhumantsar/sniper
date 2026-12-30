@@ -21,6 +21,7 @@ frame:SetScript("OnEvent", function(self, event, first, ...)
         if first == name then
             SniperDB = SniperDB or { items = {}, history = {} }
             S.LoadAttempts()
+            S.RegisterSettings()
             hooksecurefunc(C_AuctionHouse, "StartCommoditiesPurchase", S.OtherQuote)
             S.Stop()
         elseif first ~= "Blizzard_Professions" then

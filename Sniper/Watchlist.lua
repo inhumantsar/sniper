@@ -145,7 +145,7 @@ function S.CreateSettings(parent, y, width, height, gap)
         local value, err = S.Price(text)
         if err then S.Notify(err) else S.SetLurePrice(value) end
     end)
-    minimum = field(2, "Min Qty", "Ignore commodity deals unless at least this many units are available at or below Max Price — helpful for skipping 1-item bait listings. Applies to all watches; blank or 0 allows any quantity.", function(text)
+    minimum = field(2, "Min Qty", "Smallest order to buy. If fewer units are available or Max Qty is lower, Sniper skips the deal. Blank or 0 allows any quantity.", function(text)
         local value, err = S.Quantity(text)
         if err then S.Notify("Min Qty must be a whole number, or blank for any quantity.")
         else S.SetMinimum(value ~= 0 and value or nil) end

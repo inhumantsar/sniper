@@ -396,18 +396,22 @@ submit(minimum, "3", "OnEscapePressed"); eq(SniperDB.minQty, 5)
 manual:Click(); eq(lure:IsEnabled(), true); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
 eq(market(1), "4s"); eq(buy:IsEnabled(), false)
 wait(1.21); event("ITEM_SEARCH_RESULTS_UPDATED", key); eq(buy:IsEnabled(), false)
-S.Stop(); submit(minimum, "4"); manual:Click(); nextOffer()
-eq(S.scan.match.available, 4); eq(S.scan.match.quantity, 1)
+-- Four units match, but a one-unit watch would violate the minimum.
+S.Stop(); submit(minimum, "4"); manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+eq(S.scan.match, nil); eq(rows[1].limit, 1)
+S.Stop(); submit(find("EditBox", nil, 2), "4"); manual:Click(); nextOffer()
+eq(S.scan.match.available, 4); eq(S.scan.match.quantity, 4)
 submit(minimum, "5"); eq(buy:IsEnabled(), false)
 submit(minimum, "0"); eq(SniperDB.minQty, nil); eq(minimum:GetText(), "")
 submit(minimum, "3"); submit(minimum, ""); eq(SniperDB.minQty, nil)
--- Revalidate Min Qty on BUY even when the capped order itself is unchanged.
+-- Revalidate the minimum against updated supply at BUY time.
 S.Stop(); submit(minimum, "4"); manual:Click(); nextOffer()
 client.commodities[11][2].quantity = 1
 local quoteCount = #client.quotes
 buy:Click(); eq(#client.quotes, quoteCount); eq(buy:IsEnabled(), false)
 eq(lastAttempt("failed", "below_min_qty").minQty, 4); eq(attempts[#attempts].current.available, 3)
 S.Stop(); submit(minimum, "")
+submit(find("EditBox", nil, 2), "1")
 
 local function queueLure()
     local posts, reads = #client.posts, client.bagReads
@@ -730,7 +734,7 @@ do
     eq(S.scan.pending.order.total, 1350); event("COMMODITY_PRICE_UNAVAILABLE"); status("Stopped")
     -- Listings can lag behind the quote. Repeated retries strictly decrease,
     -- even if an automatic pass or a click sees more supply than before.
-    watch.limit = nil; S.SetMinimum(5); S.Start(true); refresh(9); slip()
+    watch.limit = nil; S.Start(true); refresh(9); slip()
     status("Watching"); refresh(10); status("Match Found")
     eq(S.scan.match.quantity, 4); eq(S.scan.match.total, 1600)
     eq(found:GetText():find("reduced from 9") ~= nil, true)
@@ -738,6 +742,9 @@ do
     slip(); eq(client.quotes[#client.quotes][2], 4); refresh(20)
     eq(S.scan.match.quantity, 2); slip(); refresh(20); eq(S.scan.match.quantity, 1)
     slip(); eq(S.scan.recheck, nil); eq(#history, receipts + 1); S.Stop()
+    -- Keep the retry at the minimum, and stop when no smaller valid order exists.
+    S.SetMinimum(5); preview(9, 400); slip(); refresh(10); eq(S.scan.match.quantity, 5)
+    slip(); eq(S.scan.recheck, nil); status("Stopped")
     preview(10, 400); slip(); refresh(4); status("Stopped"); purchaseError("Supply below Min Qty.")
     S.SetMinimum(nil); preview(10, 400); slip(); refresh(0); status("Stopped")
     purchaseError("No qualifying supply left.")
@@ -1200,6 +1207,109 @@ do
     client.partial = true; wait(1.3); event("ITEM_SEARCH_RESULTS_UPDATED", gearKey)
     eq(S.scan.query, nil); eq(S.scan.prices[id], 301); eq(S.scan.match, nil)
     client.partial = false; S.Stop()
+end
+
+-- Quantity aggression uses the selected item's stack size and matching supply,
+-- not the number of listings, total market supply or units owned by the buyer.
+do
+    local panel = client.settings.panel
+    eq(client.settings.name, "Sniper"); eq(find("Texture", "Aggression").parent, panel)
+    local dropdown = find("DropdownButton")
+    local modes = dropdown.options
+    eq(dropdown.parent, panel); eq(#modes, 4)
+    for i, name in ipairs({ "Maximum", "High", "Medium", "Low" }) do
+        eq(modes[i].label, name); eq(modes[i].selected(), i == 1)
+    end
+    local id = 12001
+    local row = { id = id, icon = 1, name = "Test cloth", enabled = true, price = 500 }
+    local itemKey = C_AuctionHouse.MakeItemKey(id)
+    S.ReplaceWatches({ row })
+    local function stock(n)
+        client.commodities[id] = { tier(id, 20, 501), tier(id, n + 2, 400, 2) }
+    end
+    local function quantity(n, expected)
+        stock(n)
+        local order = S.Order(row, itemKey, true)
+        eq(order.available, n); eq(order.quantity, expected); eq(order.total, expected * 400)
+    end
+    client.stacks[id] = 20
+    quantity(101, 101)
+    modes[2].choose(); quantity(60, 60); quantity(61, 55); quantity(70, 63)
+    row.limit = 51; quantity(100, 46); row.limit = nil
+    modes[3].choose(); quantity(20, 20); quantity(21, 15); quantity(60, 42); quantity(61, 61)
+    modes[4].choose(); quantity(10, 10); quantity(11, 6); quantity(20, 10); quantity(21, 21)
+    client.stacks[id] = 5
+    quantity(2, 2); quantity(3, 2); quantity(5, 3); quantity(6, 6)
+    modes[3].choose(); quantity(5, 5); quantity(6, 5); quantity(15, 11); quantity(16, 16)
+    modes[2].choose(); quantity(15, 15); quantity(16, 15)
+    local maxStack = C_Item.GetItemMaxStackSizeByID
+    C_Item.GetItemMaxStackSizeByID = nil; quantity(20, 18)
+    client.uncached = id; quantity(20, 20); client.uncached = nil
+    C_Item.GetItemMaxStackSizeByID = maxStack
+
+    -- Changing settings resizes an existing offer. BUY uses the latest tiers,
+    -- and changing the dropdown mid-quote must not change the submitted quantity.
+    client.money = 1000000
+    client.commodities[id] = { tier(id, 11, 450), tier(id, 5, 300), tier(id, 20, 600) }
+    manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    eq(S.scan.match.quantity, 15); eq(S.scan.match.total, 6000)
+    modes[1].choose(); eq(S.scan.match.quantity, 16)
+    modes[3].choose(); client.commodities[id][1].quantity = 10
+    client.key(); eq(client.quotes[#client.quotes][2], 11)
+    local pending = S.scan.pending.order
+    eq(pending.levels[2].quantity, 6); eq(pending.total, 4200)
+    modes[4].choose(); event("COMMODITY_PRICE_UPDATED", 382, 4200)
+    eq(client.confirms[#client.confirms][2], 11); event("COMMODITY_PURCHASED", id, 11)
+    local current = lastAttempt("success").current
+    eq(current.stackSize, 5); eq(current.aggression, "Medium"); eq(current.buyPercent, 70)
+    stock(5); manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    eq(S.scan.match.quantity, 3); submit(minimum, "4"); eq(S.scan.match.quantity, 4)
+    submit(minimum, ""); eq(S.scan.match.quantity, 3)
+    buy:Click(); eq(client.quotes[#client.quotes][2], 3)
+    event("COMMODITY_PRICE_UPDATED", 501, 1503); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    eq(S.scan.match.quantity, 1); modes[1].choose(); eq(S.scan.match.quantity, 1); S.Stop()
+
+    -- The five-click editor belongs to Settings, not the Auction House panel.
+    local label = find("Texture", "Quantity").parent
+    local before = #client.frames
+    for i = 1, 4 do label:Click() end
+    eq(#client.frames, before); label:Click()
+    local editor = find("Texture", "stacks match.").parent
+    eq(editor.parent, panel); eq(editor:IsVisible(), true)
+    local boxes = {}
+    for _, frame in ipairs(client.frames) do
+        if frame.kind == "EditBox" and frame.parent == editor then boxes[#boxes + 1] = frame end
+    end
+    local percent, stacks = boxes[1], boxes[2]
+    eq(percent:IsEnabled(), false); eq(stacks:IsEnabled(), false)
+    eq(find("Texture", "stacks match.").color[1], 0.5)
+    modes[2].choose(); eq(percent:IsEnabled(), true); eq(stacks:IsEnabled(), true)
+    eq(percent:GetText(), "90"); eq(stacks:GetText(), "3")
+    submit(percent, "80"); submit(stacks, "1.5"); quantity(8, 7)
+    for _, bad in ipairs({ "0", "101", "-2", "abc", "", "1.2" }) do
+        submit(percent, bad); eq(percent:GetText(), "80")
+    end
+    submit(stacks, "-1"); eq(stacks:GetText(), "1.5")
+    submit(stacks, "7", "OnEscapePressed"); eq(stacks:GetText(), "1.5")
+    modes[3].choose(); eq(percent:GetText(), "70"); eq(stacks:GetText(), "1")
+    submit(stacks, "3"); eq(stacks:GetText(), "1")
+    percent:SetFocus(); percent:SetText("60"); modes[4].choose()
+    eq(percent:GetText(), "50"); eq(stacks:GetText(), "0.5")
+    submit(stacks, "0.25"); submit(percent, "40")
+    modes[3].choose(); eq(percent:GetText(), "60"); eq(stacks:GetText(), "1")
+    modes[2].choose(); eq(percent:GetText(), "80"); eq(stacks:GetText(), "1.5")
+    modes[1].choose(); eq(percent:IsEnabled(), false); eq(stacks:IsEnabled(), false); quantity(80, 80)
+    modes[4].choose(); panel:Hide(); panel:Show(); eq(editor:IsShown(), false)
+    eq(SniperDB.aggression.quantity, "Low"); eq(SniperDB.aggression.Low.stacks, 0.25)
+    eq(SniperDB.aggression.High.percent, 80); eq(SniperDB.aggression.Medium.percent, 60)
+    quantity(5, 2)
+    -- A fresh settings panel loads the character's rules without revealing the editor.
+    S.RegisterSettings()
+    local restored = find("DropdownButton", nil, 2).options
+    eq(restored[4].selected(), true); quantity(5, 2)
+    restored[2].choose(); quantity(8, 7)
+    restored[3].choose(); quantity(10, 6)
+    restored[1].choose(); quantity(10, 10)
 end
 
 print("Sniper: " .. checks .. " checks passed")

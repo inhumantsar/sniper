@@ -89,13 +89,30 @@ function S.ActiveRow()
     if not scan.pending and not scan.post and scan.pass then return scan.pass[scan.index] end
 end
 
+-- Rebuild cached offers from the cheapest tiers when sizing changes. Leave
+-- submitted orders alone: their quantities are fixed by the server quote.
+function S.RefreshQuantities()
+    for i = #scan.offers, 1, -1 do
+        local old = scan.offers[i]
+        if old.auctionID then
+            if old.quantity < (SniperDB.minQty or 1) then table.remove(scan.offers, i) end
+        else
+            local resized = S.Order(old.row, old.key, true, old.retry)
+            if resized then
+                resized.seenAt, resized.searchStarted = old.seenAt, old.searchStarted
+                scan.offers[i] = resized
+            else
+                table.remove(scan.offers, i)
+            end
+        end
+    end
+    update()
+end
+
 function S.SetMinimum(value)
     if scan.pending or scan.post or SniperDB.minQty == value then return end
     SniperDB.minQty = value
-    for i = #scan.offers, 1, -1 do
-        if scan.offers[i].available < (value or 0) then table.remove(scan.offers, i) end
-    end
-    update()
+    S.RefreshQuantities()
 end
 
 function S.Changed(row)
@@ -164,7 +181,9 @@ local function finish(status, reason, message)
     if not success and S.auctionOpen then S.FailureSnapshot(pending) end
     if success then S.Record(pending.order) end
     if pending.attempt.stage == "quote" then AH.CancelCommoditiesPurchase() end
-    if reason == "slippage" and pending.order.quantity > 1 then recheck(pending.order, pending.attempt.id) end
+    if reason == "slippage" and pending.order.quantity > (SniperDB.minQty or 1) then
+        recheck(pending.order, pending.attempt.id)
+    end
     if success and scan.pass and not canScan(scan.pass[scan.index]) then
         advance()
     else

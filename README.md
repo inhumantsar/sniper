@@ -57,13 +57,23 @@ Already viewing an auction? Click **Snipe** below **Buy** for commodities or bes
 Commodity prices move fast. When you click **BUY**, WoW locks in a quote for the current available quantity at or below your **Max Price**:
 - If the quote still fits your **Max Price** and your available gold, Sniper completes the purchase.
 - If the price jumped above your **Max Price**, Sniper **cancels automatically**—you never overpay.
-- For multi-unit orders, Sniper immediately rechecks the item before moving on and offers a **Retry** for the remaining cheap units (or half the rejected amount if listings haven't updated yet). Just review the new amount and press **BUY** again.
+- If a smaller order could still meet **Min Qty**, Sniper rechecks the item and may offer a **Retry**. Review the new amount and press **BUY** again.
 - Only completed purchases reduce your remaining **Max Qty**.
 
-### Min Qty Filter (Skip Tiny Bait Listings)
-**Min Qty** is a shared filter across your watchlist (leave blank or `0` to accept any quantity). When set, Sniper skips commodity deals unless at least that many units are available at or below your **Max Price** (ignoring your own listings).
-- Your **Max Qty** still caps what you actually buy—for example, with 10 available, **Min Qty** `5`, and **Max Qty** `2`, Sniper offers to buy `2`.
-- Lowest **Price** still updates on the row even when available supply is below your **Min Qty**.
+### Choosing how much to buy
+
+If someone buys a few units just before your order reaches the Auction House, there might not be enough left at your price. To leave some room for other buyers, go to **Settings → AddOns → Sniper → Aggression → Quantity**.
+
+| Quantity | When it applies | How much Sniper requests |
+| --- | --- | --- |
+| **Maximum** (default) | Always | All matching units, up to **Max Qty** |
+| **High** | More than 3 stacks | 90% of the maximum |
+| **Medium** | More than 1 stack, up to 3 | 70% of the maximum |
+| **Low** | More than half a stack, up to 1 | 50% of the maximum |
+
+Only the selected setting applies. Outside its range, Sniper requests the maximum. It counts units at or below **Max Price**, excluding your own listings, and uses the item's actual stack size. For example, 21 Silk Cloth is just over one stack. With **Medium** and no **Max Qty**, Sniper requests 15 cloth (70% of 21, rounded up).
+
+**Min Qty** sets the smallest order you'll accept across all watches. Sniper rounds up to that minimum when possible. If there aren't enough matching units, or **Max Qty** or a retry cap is lower than **Min Qty**, Sniper still updates **Price** but skips the order. Leave **Min Qty** blank or enter `0` to accept any quantity.
 
 ### Individual Items (Gear, Recipes, etc.)
 For non-commodity items, each **BUY** click buys one full auction at its buyout price—never a partial bid or a different listing. Watches match by base item, making Sniper best suited for trade goods, consumables, and standard items rather than specific random-enchant suffixes or item-level variants.

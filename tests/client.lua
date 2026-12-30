@@ -135,6 +135,18 @@ function hooksecurefunc(t, key, post)
     local fn = assert(t[key])
     t[key] = function(...) fn(...); post(...) end
 end
+Settings = {
+    RegisterCanvasLayoutCategory = function(panel, name) return { panel = panel, name = name } end,
+    RegisterAddOnCategory = function(category) M.settings = category end,
+}
+function widget:SetupMenu(build)
+    self.options = {}
+    local options = self.options
+    build(self, { CreateRadio = function(_, label, selected, choose, value)
+        options[#options + 1] = { label = label, selected = function() return selected(value) end,
+            choose = function() choose(value) end }
+    end })
+end
 UIParent = CreateFrame("Frame")
 AuctionHouseFrame = CreateFrame("Frame")
 AuctionHouseFrame:SetFrameStrata("HIGH")
@@ -144,9 +156,13 @@ GameTooltip = { SetOwner = noop, Show = noop, Hide = noop,
     AddLine = function(_, text) M.tooltipLines = M.tooltipLines or {}; table.insert(M.tooltipLines, text) end }
 ChatFrameUtil = { InsertLink = noop }
 C_Timer = { After = function(delay, fn) table.insert(M.timers, { at = M.now + delay, fn = fn }) end }
-C_Item = { RequestLoadItemDataByID = noop, GetItemInfo = function(id)
-    if id ~= M.uncached then return "Item " .. id, nil, nil, nil, nil, nil, nil, nil, nil, id + 200 end
-end }
+M.stacks = {}
+C_Item = { RequestLoadItemDataByID = noop,
+    GetItemMaxStackSizeByID = function(id) return M.stacks[id] end,
+    GetItemInfo = function(id)
+        if id ~= M.uncached then return "Item " .. id, nil, nil, nil, nil, nil, nil, M.stacks[id], nil, id + 200 end
+    end,
+}
 Enum = { AuctionHouseSortOrder = { Price = 1, Buyout = 2 }, UITextureSliceMode = { Stretched = 0, Tiled = 1 } }
 local function send(key, sorts, separate)
     assert(sorts[1].sortOrder and sorts[1].reverseSort == false and separate)

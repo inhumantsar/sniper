@@ -24,6 +24,7 @@ function S.OrderSnapshot(order)
     local retry = order.retry
     return {
         itemID = order.row.id, auctionID = order.auctionID, available = order.available,
+        aggression = order.aggression, stackSize = order.stackSize, buyPercent = order.buyPercent,
         quantity = order.quantity, total = order.total, levels = order.levels,
         ageMs = order.seenAt and milliseconds(GetTime() - order.seenAt),
         searchMs = order.searchStarted and milliseconds(order.seenAt - order.searchStarted),

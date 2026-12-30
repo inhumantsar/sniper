@@ -102,6 +102,26 @@ function S.MarketPrice(id, key, commodity)
     return (bestBuyout(id, key))
 end
 
+local function commodityLimit(order)
+    local mode, percent, threshold, through = S.QuantityRule()
+    local supply = order.available
+    local maximum = math.min(supply, order.row.limit or supply)
+    order.aggression = mode
+    if mode == "Maximum" or maximum == 0 then return maximum end
+
+    local id = order.row.id
+    local size = C_Item.GetItemMaxStackSizeByID and C_Item.GetItemMaxStackSizeByID(id)
+    if not size or size <= 0 then size = select(8, C_Item.GetItemInfo(id)) end -- itemStackCount
+    if not size or size <= 0 then return maximum end
+    order.stackSize = size
+    -- The band uses all matching supply; the percentage uses the watch's remaining cap.
+    local stacks = supply / size
+    if stacks <= threshold or (through and stacks > through) then return maximum end
+    order.buyPercent = percent
+    local target = math.ceil(maximum * percent / 100)
+    return math.min(maximum, math.max(target, SniperDB.minQty or 1))
+end
+
 -- One commodity order can span many prices. An individual auction buyout
 -- targets exactly one auction ID, even if a result represents similar items.
 -- Return the lowest available unit price separately, even above the buy limit.
@@ -120,16 +140,17 @@ function S.Order(row, key, commodity, retry)
     else
         local supply, prices
         market, supply, prices, order.available = commodityMarket(id, row.price)
-        local limit = row.limit or math.huge
+        local limit = commodityLimit(order)
         if retry then
-            -- Take all smaller eligible supply. If listings still show the
-            -- rejected quantity, halve it rather than repeating that quote.
+            -- Keep the retry cap separate from the percentage: never scale a retry twice.
             local cap = retry.cap
             local reducedFrom = retry.reducedFrom
             if not cap and order.available >= retry.failed then
-                cap, reducedFrom = math.floor(retry.failed / 2), retry.failed
+                -- A changed minimum must never make a retry as large as the failed order.
+                cap = math.min(retry.failed - 1, math.max(SniperDB.minQty or 1, math.floor(retry.failed / 2)))
+                reducedFrom = retry.failed
             end
-            limit = math.min(limit, cap or math.huge, order.available)
+            limit = math.min(limit, cap or math.huge)
             order.retry = { cap = limit, reducedFrom = reducedFrom, attemptID = retry.attemptID }
         end
         table.sort(prices)
@@ -141,10 +162,10 @@ function S.Order(row, key, commodity, retry)
             order.quantity = order.quantity + count
         end
     end
-    -- Min Qty filters market supply, not the purchase size capped by Max Qty.
-    -- Keep rejected supply available to the purchase log, never to BUY.
+    -- Never exceed a watch/retry cap to make the minimum. Keep rejected
+    -- quantities available to diagnostics, but don't offer them to BUY.
     if order.quantity == 0 then return nil, market, nil, order end
-    if order.available < (SniperDB.minQty or 0) then
+    if order.quantity < (SniperDB.minQty or 1) then
         return nil, market, retry and "Supply below Min Qty." or nil, order
     end
     return order, market
@@ -154,7 +175,7 @@ end
 -- not an itemized fill. Check both so rounding cannot hide an over-limit total.
 function S.ApplyQuote(order, unitPrice, total, money)
     local row, qty = order.row, order.quantity
-    if not S.Eligible(row) or qty <= 0 or (row.limit and qty > row.limit) then
+    if not S.Eligible(row) or qty < (SniperDB.minQty or 1) or (row.limit and qty > row.limit) then
         return "Order no longer within limits.", "limits_changed"
     end
     if not unitPrice or unitPrice <= 0 or not total or total <= 0 then return "Quote unavailable.", "invalid_quote" end

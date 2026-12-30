@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Choose **Maximum**, **High**, **Medium**, or **Low** in **Settings → AddOns → Sniper → Aggression → Quantity** to leave some matching supply for competing buyers. Orders and retries now respect **Min Qty** even when **Max Qty** is lower.
+
 ## [0.2.0] - 2026-12-30
 
 - Add the current auction to your watchlist with **Snipe** below **Buy** or beside **Buyout**.
