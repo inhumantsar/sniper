@@ -47,7 +47,7 @@ Open the Auction House and the Sniper panel appears automatically. Drag the titl
 
 > **Tip:** Click a row to select it. The gold band marks the item **Remove** will take off your list, not the item being scanned. The checkbox controls scanning. Removing a watch keeps its purchase history.
 
-Already viewing an auction? Click **Snipe** below **Buy** for commodities or beside **Buyout** for individual items. This adds a checked watch without buying anything. Set **Max Price** to get offers. If you already watch the item, Sniper selects it and keeps your settings.
+Already viewing an auction? Click **Snipe** below **Buy** for commodities or to the left of the bid amount for individual items. This adds a checked watch without buying anything. Set **Max Price** to get offers. If you already watch the item, Sniper selects it and keeps your settings.
 
 ---
 

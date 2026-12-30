@@ -1129,7 +1129,8 @@ do
     local footer = CreateFrame("Frame", nil, AuctionHouseFrame)
     footer.BuyoutButton = CreateFrame("Button", nil, footer)
     AuctionHouseFrame.CommoditiesBuyFrame = { BuyDisplay = bulk }
-    AuctionHouseFrame.ItemBuyFrame = { BuyoutFrame = footer }
+    local bid = CreateFrame("Frame", nil, AuctionHouseFrame)
+    AuctionHouseFrame.ItemBuyFrame = { BuyoutFrame = footer, BidFrame = bid }
     local function buttonFor(parent)
         local result
         for _, frame in ipairs(client.frames) do
@@ -1143,7 +1144,8 @@ do
     for i = 1, 2 do event("AUCTION_HOUSE_CLOSED"); event("AUCTION_HOUSE_SHOW"); wait(0) end
     local fromBuy, fromBuyout = buttonFor(bulk), buttonFor(footer)
     eq(fromBuy.points.TOPLEFT.relative, bulk.BuyButton)
-    eq(fromBuyout.points.RIGHT.relative, footer.BuyoutButton)
+    eq(fromBuyout.points.RIGHT.relative, bid)
+    eq(fromBuyout.points.RIGHT.x < 0, true); eq(fromBuyout.points.RIGHT.y, 0)
     local existing = { id = 42, name = "Keep", icon = 1, price = 99, limit = 2, enabled = false }
     local watches = { existing }
     S.ReplaceWatches(watches)

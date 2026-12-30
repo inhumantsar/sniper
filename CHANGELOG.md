@@ -4,6 +4,7 @@
 
 - Choose **Maximum**, **High**, **Medium**, or **Low** under **Settings → AddOns → Sniper → Aggression → Maximum Quantity** to leave some matching supply for competing buyers.
 - Move **Min Qty** from the Auction House panel to **Aggression** settings. Orders and retries respect this minimum even when **Max Qty** is lower.
+- Move **Snipe** to the left of the bid amount on individual auctions so it no longer covers **Bid**.
 
 ## [0.2.0] - 2026-12-30
 

@@ -249,8 +249,9 @@ function S.AttachWatchShortcuts(auction)
             local item = pane.itemKey
             if item and not (item.battlePetSpeciesID and item.battlePetSpeciesID > 0) then return item.itemID end
         end)
-        itemButton:SetSize(60, 22)
-        itemButton:SetPoint("RIGHT", footer.BuyoutButton, "LEFT", -4, 0)
+        itemButton:SetSize(110, 22)
+        -- Bid includes the money fields and extends into the gap before Buyout.
+        itemButton:SetPoint("RIGHT", pane.BidFrame or footer.BuyoutButton, "LEFT", -8, 0)
     end
 end
 

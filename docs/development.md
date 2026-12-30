@@ -34,7 +34,7 @@ The test suite loads the manifest and key binding against mocked Forever frames,
 ## In-game verification
 
 - Check panel fit and scrolling at your UI scale. Select a row during a scan and verify the gold band follows that item as you scroll, independently of the scan highlight.
-- Check **Snipe** below the commodity **Buy** button and beside **Buyout** on individual items. Switch listings, close Sniper, then use the shortcut to reopen it. Check that a repeat click preserves the watch and reopening the Auction House doesn't duplicate buttons.
+- Check **Snipe** below the commodity **Buy** button and to the left of the bid amount on individual items. Verify that the coin fields, **Bid**, and **Buyout** are unobstructed. Switch listings, close Sniper, then use the shortcut to reopen it. Check that a repeat click preserves the watch and reopening the Auction House doesn't duplicate buttons.
 - Import a recipe, leave **Max Price** blank, and check that only **Auto Scan** updates prices. Verify that **BUY** and **Plant Lure** stay disabled for these rows even with a custom **Lure Price**.
 - Switch between profession recipes with long names and two columns of materials, check prices with the Auction House closed, then open the Auction House and test **Snipe** with a disposable watchlist.
 - Test an inexpensive commodity with a small **Max Qty** cap and an individual item buyout. Verify the key binding and compare the receipt against mail, then reopen the Auction House and `/reload` to verify SavedVariables persistence. Do not use a high price limit for testing.
