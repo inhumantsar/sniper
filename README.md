@@ -20,7 +20,7 @@ Sniper is an Auction House watchlist and deal-finder for **WoW Forever**. Tell i
 - **Continuous Auto-Scanning:** Cycles through your watchlist while you browse or wait at the Auction House, updating the current lowest **Price** on every pass.
 - **One-Click or Keybound Buying:** When a deal hits your target price, Sniper shows the item, quantity, unit price, and total—just click **BUY** or press your keybind.
 - **Built-In Slippage Protection:** On commodities, someone else can buy the cheap stack a split second before you. If the live price jumps above your **Max Price**, Sniper cancels instead of overpaying, rechecks the market, and offers a smaller retry quantity that still fits your budget.
-- **Budget & Volume Controls:** Set a **Max Qty** so Sniper stops once you have enough, and a **Min Qty** filter to ignore annoying 1-item bait listings.
+- **Budget & Volume Controls:** Set **Max Total Quantity** to stop once you have enough, **Min Purchase Qty** to filter small listings, and **Max Purchase Qty** to cap each order.
 - **Profession Recipe Integration:** See **Auction** and **Vendor** unit prices right on your crafting recipes, and click **Snipe** to load an entire recipe's materials into your watchlist in one click.
 - **Session Tracking:** See what you've bought so far this session and your average unit price (e.g., `5 @ 4s 20c`) right on each row.
 
@@ -37,15 +37,17 @@ Sniper is an Auction House watchlist and deal-finder for **WoW Forever**. Tell i
 
 Open the Auction House and the Sniper panel appears automatically. Drag the title bar to move it anywhere you like. Closing the panel stops scanning; reopen the Auction House to bring it back.
 
-1. **Add items to watch:** Drag and drop an item onto the list, or click the input box and Shift-click an item link (or type its item ID) and press **Enter**.
+1. **Add items to watch:** Type at least three characters of an item name and choose a suggestion from live Auction House listings. Use the mouse, or press **↑**/**↓** and **Enter**. Name searches share the Auction House browse results. You can also enter an item ID, Shift-click an item link, or drag and drop an item onto the list.
 2. **Set your price and limit:**
-   - **Max Price:** The most you'll pay per item—enter formats like `4g 50s`, `4.5g`, `4g50s50c`, or `30c`.
-   - **Max Qty:** How many you still want to buy. Leave it blank for unlimited, or set `0` to pause without removing the row.
+   - **Max Price** sets the most you'll pay per item. Enter a price such as `4g 50s`, `4.5g`, `4g50s50c`, or `30c`. Leave it blank to track an item's lowest price with **Auto Scan**. Set a price to get BUY offers or include the item in **Manual Scan**.
+   - **Max Total Quantity** is how many you still want to buy. Leave it blank for unlimited, or enter `0` to pause the watch.
    - Press **Enter** to save, **Tab** to jump to the next field, or **Escape** to cancel. Check the box on the left to enable the watch.
 3. **Start scanning:** Click **Manual Scan** for a single pass, or **Auto Scan** to keep scanning continuously (the button changes to **Stop** while running).
 4. **Grab the deal:** When a listing meets your rules, the **BUY** button lights up with the item, quantity, average unit price, and total cost. Click **BUY**—or bind **Sniper → Buy current match** in WoW's **Key Bindings** menu for faster sniping.
 
-> **Tip:** To stop watching an item, select its row and click **Remove**. Your purchase history for that item stays saved.
+Click a row to select it and highlight it in gold. Click **Remove** to remove the selected watch. The checkbox controls whether the item is scanned, and purchase history stays saved.
+
+When viewing a commodity in the Auction House, click **Snipe** directly below **Buy** to add it as an enabled watch. On individual auctions, **Snipe** is beside **Buyout**. Existing watches keep their settings. Set a **Max Price** in Sniper to get BUY offers.
 
 ---
 
@@ -56,12 +58,15 @@ Commodity prices move fast. When you click **BUY**, WoW locks in a quote for the
 - If the quote still fits your **Max Price** and your available gold, Sniper completes the purchase.
 - If the price jumped above your **Max Price**, Sniper **cancels automatically**—you never overpay.
 - For multi-unit orders, Sniper immediately rechecks the item before moving on and offers a **Retry** for the remaining cheap units (or half the rejected amount if listings haven't updated yet). Just review the new amount and press **BUY** again.
-- Only completed purchases reduce your remaining **Max Qty**.
+- Only completed purchases reduce your remaining **Max Total Quantity**.
 
-### Min Qty Filter (Skip Tiny Bait Listings)
-**Min Qty** is a shared filter across your watchlist (leave blank or `0` to accept any quantity). When set, Sniper skips commodity deals unless at least that many units are available at or below your **Max Price** (ignoring your own listings).
-- Your **Max Qty** still caps what you actually buy—for example, with 10 available, **Min Qty** `5`, and **Max Qty** `2`, Sniper offers to buy `2`.
-- Lowest **Price** still updates on the row even when available supply is below your **Min Qty**.
+### Purchase Quantity Limits
+
+**Min Purchase Qty** filters deals by how many units are available at or below your **Max Price**, excluding your own listings. The lowest **Price** still updates when supply falls below the minimum.
+
+**Max Purchase Qty** caps the units in each BUY order. **Max Total Quantity** caps how many more you can buy of that item across all orders. For example, with 10 units available, a minimum of 5, a per-purchase cap of 4, and 3 left on the watch, Sniper offers 3.
+
+The minimum and per-purchase maximum apply to all watches. Leave either field blank or enter `0` to clear that setting.
 
 ### Individual Items (Gear, Recipes, etc.)
 For non-commodity items, each **BUY** click buys one full auction at its buyout price—never a partial bid or a different listing. Watches match by base item, making Sniper best suited for trade goods, consumables, and standard items rather than specific random-enchant suffixes or item-level variants.
@@ -75,7 +80,7 @@ Sniper integrates directly with your Professions window to help you craft for le
 - **Live Auction & Vendor Prices** *(requires Auctionator)*: Open any recipe to see **Auction** unit prices under each material, plus **Vendor** prices whenever Auctionator knows a merchant sells it—so you never overpay on the Auction House for a cheap vendor mat. *(Visit a merchant who stocks the material once to populate Auctionator's vendor cache.)*
   - While the Auction House is open, Sniper's scans refresh those auction prices live. Away from the Auction House, Sniper displays Auctionator's last known price.
 - **One-Click Recipe Sniping:** With the Auction House open, click **Snipe** beside the materials list to load every material for that recipe straight into Sniper, one row per item. *(Works even without Auctionator.)*
-  - **Heads up:** Clicking **Snipe** replaces your current saved watchlist (and stops any active scan). Your purchase history and session totals are kept. Imported rows start checked with blank **Max Price** and are skipped until you fill in your target prices.
+  - Clicking **Snipe** replaces your saved watchlist and stops the active scan. Your purchase history and session totals are kept. Imported rows start checked for **Auto Scan**. Set **Max Price** on each item you want BUY offers for.
 
 ---
 
@@ -94,9 +99,9 @@ In Auction House trading, **planting a lure** means posting a single cheap item 
 
 ## Good to Know
 
-- **Saved per character:** Your watchlist, remaining **Max Qty** limits, and purchase history are saved per character. The **Bought** column tracks your current session and resets on `/reload` or login (not when closing the Auction House).
+- **Saved per character:** Your watchlist, purchase quantity settings, and purchase history are saved per character. The **Bought** column tracks your current session and resets on `/reload` or login.
 - **Avoid overlapping purchases:** Don't buy items through the stock Auction House UI or another AH addon at the exact same moment Sniper is completing a purchase.
-- **If a purchase times out:** Check your mailbox and remaining **Max Qty** before retrying so you don't accidentally double-buy.
+- **If a purchase times out:** Check your mailbox and remaining **Max Total Quantity** before retrying so you don't accidentally double-buy.
 - **Queueing matches:** If multiple watched items hit your target price, extra matches queue behind the current **BUY** prompt and stay refreshed while **Auto Scan** runs.
 
 ---

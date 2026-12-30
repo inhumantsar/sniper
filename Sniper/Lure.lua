@@ -76,6 +76,9 @@ local function getTarget(queued)
     if queued and price ~= queued.price then
         return nil, "Lure target changed. Nothing posted.", "target_changed"
     end
+    if row and not row.price then
+        return nil, "Set a Max Price for the highlighted item.", "no_target"
+    end
     if not price then return nil, "Start scanning to queue the highlighted item.", "no_target" end
     if not AH.SupportsCopperValues() and price % 100 ~= 0 then
         return nil, "This Auction House requires a whole-silver lure price.", "silver_required"

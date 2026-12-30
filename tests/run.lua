@@ -111,7 +111,12 @@ client.items[12] = {
 client.commodities[11] = { tier(11, 4, 400, 1), tier(11, 2, 450) }
 local second = find("CheckButton", nil, 2).parent
 second:Click(); scanning(); eq(second:GetHighlightTexture(), nil)
+local first = find("CheckButton").parent
+eq(second.selection:IsShown(), true); eq(first.selection:IsShown(), false)
+first.check:Click(); eq(first.selection:IsShown(), false); eq(second.selection:IsShown(), true)
+first.check:Click(); eq(first.check:GetChecked(), true)
 manual:Click(); status("Watching"); scanning(1)
+eq(second.selection:IsShown(), true); eq(first.selection:IsShown(), false)
 second:Click(); scanning(1)
 wait(1.19); eq(#client.sent, 0); scanning(1)
 client.throttled = true; wait(0.02); eq(#client.sent, 0)
@@ -261,9 +266,9 @@ local sent = #client.sent; wait(20); eq(#client.sent, sent)
 -- Edits must invalidate the actual offer, not only its display.
 manual:Click(); nextOffer()
 submit(find("EditBox"), ""); status("Stopped")
-eq(rows[1].enabled, false); eq(find("CheckButton"):GetChecked(), false)
+eq(rows[1].enabled, true); eq(find("CheckButton"):GetChecked(), true)
 local edit = find("EditBox")
-edit:SetFocus(); edit:SetText("5s"); find("CheckButton"):Click()
+submit(edit, "5s")
 eq(rows[1].price, 500); eq(rows[1].enabled, true)
 submit(find("EditBox", nil, 2), "4")
 client.commodities[11] = { tier(11, 3, 400), tier(11, 2, 450) }
@@ -355,17 +360,20 @@ threeRows(auto, 1)
 find("CheckButton", nil, 2):Click(); scanning(1)
 find("CheckButton", nil, 1):Click(); scanning(3)
 auto:Click(); scanning()
--- Lure controls and Min Qty share one row above the scan buttons.
+-- Lure and purchase controls fit above the scan buttons.
 local lure = find("Button", "Plant Lure")
-local lurePrice, minimum = find("EditBox", nil, 12), find("EditBox", nil, 13)
-local priceLabel, minLabel = find("Texture", "Lure Price"), find("Texture", "Min Qty")
+local lurePrice, minimum, maximumPurchase = find("EditBox", nil, 12), find("EditBox", nil, 13), find("EditBox", nil, 14)
+local priceLabel, minLabel = find("Texture", "Lure Price"), find("Texture", "Min Purchase Qty")
+local maxLabel = find("Texture", "Max Purchase Qty")
 eq(lure.points.TOPLEFT.x, auto.points.TOPLEFT.x)
-eq(lure.points.TOPLEFT.y, buy.points.TOPLEFT.y - buy.height - 8)
-eq(lure.points.TOPLEFT.y - lure.height - 8, auto.points.TOPLEFT.y)
+eq(priceLabel.points.TOPLEFT.y, buy.points.TOPLEFT.y - buy.height - 8)
+eq(maximumPurchase.points.TOPLEFT.y - maximumPurchase.height - 8, auto.points.TOPLEFT.y)
 eq(priceLabel.points.TOPLEFT.x, lure.width + 8)
 eq(lurePrice.points.TOPLEFT.y, minimum.points.TOPLEFT.y)
-eq(lurePrice.points.TOPLEFT.x + lurePrice.width + 8, minLabel.points.TOPLEFT.x)
-eq(minimum.points.TOPLEFT.x + minimum.width, group.width)
+eq(minimum.points.TOPLEFT.y, maximumPurchase.points.TOPLEFT.y)
+eq(priceLabel.points.TOPLEFT.x + priceLabel.width + 8, minLabel.points.TOPLEFT.x)
+eq(minLabel.points.TOPLEFT.x + minLabel.width + 8, maxLabel.points.TOPLEFT.x)
+eq(maxLabel.points.TOPLEFT.x + maxLabel.width, group.width)
 eq(lure:IsEnabled(), false); eq(minimum:GetText(), ""); eq(SniperDB.minQty, nil)
 eq(lurePrice:GetText(), ""); eq(SniperDB.lurePrice, nil)
 submit(lurePrice, "4.5s"); eq(SniperDB.lurePrice, 450); eq(lurePrice:GetText(), "4s 50c")
@@ -466,6 +474,7 @@ local posted = client.posts[1]
 eq(posted.kind, "commodity"); eq(posted.item, commodity); eq(posted.price, 400)
 eq(posted.quantity, 1); eq(posted.duration, 2); eq(lure:IsEnabled(), false)
 eq(lure:GetText(), "Posting..."); eq(minimum:IsEnabled(), false); eq(lurePrice:IsEnabled(), false); eq(buy:IsEnabled(), false)
+eq(maximumPurchase:IsEnabled(), false)
 eq(lastAttempt("pending").stage, "post"); eq(#attempts, beforeLure + 1)
 event("UI_ERROR_MESSAGE", 22, "Context only")
 plant(); eq(#client.posts, 1); event("AUCTION_HOUSE_AUCTION_CREATED", 123)
@@ -725,7 +734,7 @@ do
     slip(); eq(client.quotes[#client.quotes][2], 4); refresh(20)
     eq(S.scan.match.quantity, 2); slip(); refresh(20); eq(S.scan.match.quantity, 1)
     slip(); eq(S.scan.recheck, nil); eq(#history, receipts + 1); S.Stop()
-    preview(10, 400); slip(); refresh(4); status("Stopped"); purchaseError("Supply below Min Qty.")
+    preview(10, 400); slip(); refresh(4); status("Stopped"); purchaseError("Supply below Min Purchase Qty.")
     S.SetMinimum(nil); preview(10, 400); slip(); refresh(0); status("Stopped")
     purchaseError("No qualifying supply left.")
     preview(10, 400); slip(); refresh(5); S.SetMinimum(6); status("Stopped"); S.SetMinimum(nil)
@@ -1007,6 +1016,7 @@ eq(S.scan.status, "Stopped"); eq(buy:IsEnabled(), false)
 -- A watchlist replacement stops a scan and invalidates queued sales and stale Add results.
 client.uncached = 999; submit(input, "999")
 submit(find("EditBox"), "5s"); eq(S.Eligible(imported[1]), true)
+find("CheckButton", nil, 2):Click() -- Keep only the cloth watch active for this cache test.
 -- Keep the same recipe open across successive scans, even when the public
 -- Auctionator cache lags behind, then accept a newer price from Auctionator.
 S.Start(true)
@@ -1084,9 +1094,185 @@ lure:fire("OnEnter"); eq(client.tooltip, "Plant Lure")
 eq(client.tooltipLines[1], "Sells 1 item from your bags at a low price to bait undercutters.")
 eq(type(client.tooltipLines[2]), "string"); lure:fire("OnLeave")
 lurePrice:fire("OnEnter"); eq(client.tooltip, "Lure Price"); eq(#client.tooltipLines, 1); lurePrice:fire("OnLeave")
-minimum:fire("OnEnter"); eq(client.tooltip, "Min Qty"); eq(#client.tooltipLines, 1); minimum:fire("OnLeave")
+minimum:fire("OnEnter"); eq(client.tooltip, "Min Purchase Qty"); eq(#client.tooltipLines, 1); minimum:fire("OnLeave")
+maximumPurchase:fire("OnEnter"); eq(client.tooltip, "Max Purchase Qty"); eq(#client.tooltipLines, 1); maximumPurchase:fire("OnLeave")
 find("EditBox"):fire("OnEnter"); eq(client.tooltip, "Max Price"); eq(#client.tooltipLines, 1); find("EditBox"):fire("OnLeave")
-find("EditBox", nil, 2):fire("OnEnter"); eq(client.tooltip, "Max Qty"); eq(#client.tooltipLines, 1); find("EditBox", nil, 2):fire("OnLeave")
+find("EditBox", nil, 2):fire("OnEnter"); eq(client.tooltip, "Max Total Quantity"); eq(#client.tooltipLines, 1); find("EditBox", nil, 2):fire("OnLeave")
 find("Button", "Remove"):fire("OnEnter"); eq(client.tooltip, "Remove"); eq(#client.tooltipLines, 1); find("Button", "Remove"):fire("OnLeave")
 snipe:fire("OnEnter"); eq(client.tooltip, "Snipe Recipe Materials"); eq(#client.tooltipLines, 2); snipe:fire("OnLeave")
+
+-- Blank-price watches update market prices in Auto Scan without creating BUY offers.
+do
+    local commodity = { id = 11, name = "Cloth", icon = 1, limit = 8, enabled = false }
+    local gear = { id = 12, name = "Gear", icon = 1, enabled = true }
+    S.ReplaceWatches({ commodity, gear })
+    find("CheckButton"):Click(); eq(commodity.enabled, true)
+    local queries = #client.sent
+    manual:Click(); wait(1.21); eq(#client.sent, queries)
+    client.commodities[11] = { tier(11, 4, 200, 4) }
+    client.items[12] = { { itemKey = key, auctionID = 1, buyoutAmount = 300 } }
+    client.partial, client.more = true, nil
+    auto:Click(); wait(1.21); eq(client.sent[queries + 1], 11)
+    event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+    wait(1.21); eq(client.more, 11)
+    client.commodities[11][2] = tier(11, 2, 400)
+    event("COMMODITY_SEARCH_RESULTS_ADDED", 11)
+    eq(market(1), "4s"); status("Watching")
+    wait(1.21); eq(client.sent[queries + 2], 12)
+    event("ITEM_SEARCH_RESULTS_UPDATED", key)
+    eq(market(2), "3s"); status("Watching")
+    client.partial = false
+    submit(find("EditBox"), "5s")
+    wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11); status("Match Found")
+    submit(find("EditBox"), "")
+    eq(commodity.enabled, true); status("Watching")
+    auto:Click()
+end
+
+-- Cap the purchase across price tiers without lowering the eligible supply or total watch limit.
+do
+    local watched = { id = 11, name = "Cloth", icon = 1, price = 500, limit = 6, enabled = true }
+    S.ReplaceWatches({ watched })
+    submit(minimum, "5")
+    submit(maximumPurchase, "3"); eq(SniperDB.maxPurchaseQty, 3)
+    submit(maximumPurchase, "2.5"); eq(maximumPurchase:GetText(), "3")
+    submit(maximumPurchase, "2", "OnEscapePressed"); eq(SniperDB.maxPurchaseQty, 3)
+    client.money = 1000000
+    client.commodities[11] = { tier(11, 2, 400), tier(11, 8, 450) }
+    manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+    eq(S.scan.match.available, 10); eq(S.scan.match.quantity, 3); eq(S.scan.match.total, 1250)
+    submit(maximumPurchase, "2")
+    eq(S.scan.match.available, 10); eq(S.scan.match.quantity, 2); eq(S.scan.match.total, 800)
+    eq(#S.scan.match.levels, 1)
+    buy:Click()
+    eq(maximumPurchase:IsEnabled(), false); eq(client.quotes[#client.quotes][2], 2)
+    event("COMMODITY_PRICE_UPDATED", 400, 800); event("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(watched.limit, 4); eq(SniperDB.maxPurchaseQty, 2)
+    eq(lastAttempt("success").quote.maxPurchaseQty, 2)
+    submit(maximumPurchase, "8")
+    manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+    eq(S.scan.match.quantity, 4)
+    submit(maximumPurchase, "0"); eq(SniperDB.maxPurchaseQty, nil)
+    eq(maximumPurchase:GetText(), "")
+end
+
+-- Name suggestions debounce, ignore stale and interrupted searches, and select by keyboard or mouse.
+do
+    S.Stop()
+    local oldRows = SniperDB.items
+    local exact, prefix, substring = 81, 82, 83
+    client.itemNames[exact], client.itemNames[prefix], client.itemNames[substring] =
+        "Mageweave Cloth", "Mageweave Cloth Scrap", "Bolt of Mageweave Cloth"
+    local function result(id)
+        return { itemKey = C_AuctionHouse.MakeItemKey(id) }
+    end
+
+    local queries = #client.browseQueries
+    input:SetFocus(); input:SetText("Ma"); wait(0.4); eq(#client.browseQueries, queries)
+    input:SetText("Mage"); wait(0.2); input:SetText("Mageweave"); wait(0.2)
+    eq(#client.browseQueries, queries)
+    wait(0.16); eq(client.browseQueries[queries + 1].searchString, "Mageweave")
+    input:SetText("Mageweave Cloth")
+    client.browse = { result(exact) }
+    event("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    wait(0.36); eq(client.browseQueries[queries + 2].searchString, "Mageweave Cloth")
+    client.browse = { result(substring), result(prefix), result(exact), result(exact), result(84) }
+    event("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    local firstMatch = find("Texture", tostring(exact)).parent
+    local nextMatch = find("Texture", tostring(prefix)).parent
+    eq(firstMatch.selected:IsShown(), true)
+    input:fire("OnArrowPressed", "DOWN"); eq(nextMatch.selected:IsShown(), true)
+    input:fire("OnEnterPressed")
+    eq(oldRows[2].id, prefix); eq(oldRows[2].enabled, false)
+    eq(nextMatch:IsVisible(), false)
+
+    input:SetFocus(); input:SetText("Mageweave Cloth"); wait(0.36)
+    local priorQuery = client.browseQueries[#client.browseQueries]
+    C_AuctionHouse.SendBrowseQuery({ searchString = "stock search", filters = {}, sorts = priorQuery.sorts })
+    event("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(firstMatch:IsVisible(), false)
+    eq(find("Texture", "Item search was interrupted. Press Enter to retry."):IsVisible(), true)
+    input:SetText("Mageweave"); wait(0.36)
+    client.browse = { result(exact) }; client.missingKey = exact
+    event("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", client.browse)
+    eq(firstMatch:IsVisible(), false)
+    eq(find("Texture", "Loading item names…"):IsVisible(), true)
+    client.missingKey = nil; event("ITEM_KEY_ITEM_INFO_RECEIVED", exact)
+    eq(firstMatch:IsVisible(), true)
+    firstMatch:Click(); eq(oldRows[3].id, exact)
+    eq(firstMatch:IsVisible(), false)
+
+    input:SetFocus(); input:SetText("NoSuchItem"); wait(0.36)
+    client.browse = {}; event("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    eq(find("Texture", "No matching auctions."):IsVisible(), true)
+    client.browseError = "Unavailable"
+    input:SetText("Mage"); wait(0.36)
+    eq(find("Texture", "Item search failed. Press Enter to retry."):IsVisible(), true)
+    client.browseError = nil
+    input:fire("OnEnterPressed"); wait(0)
+    eq(client.browseQueries[#client.browseQueries].searchString, "Mage")
+    wait(5.01)
+    eq(find("Texture", "Item search timed out. Press Enter to retry."):IsVisible(), true)
+
+    local browseCount, scanCount = #client.browseQueries, #client.sent
+    auto:Click(); wait(1.21); eq(#client.sent, scanCount + 1)
+    input:SetFocus(); input:SetText("Mageweave"); wait(0.36)
+    eq(#client.browseQueries, browseCount)
+    event("COMMODITY_SEARCH_RESULTS_UPDATED", oldRows[1].id)
+    wait(0.36); eq(#client.browseQueries, browseCount + 1)
+    wait(1.21); eq(#client.sent, scanCount + 1)
+    event("AUCTION_HOUSE_BROWSE_FAILURE")
+    wait(0.01); eq(#client.sent, scanCount + 2)
+    auto:Click()
+end
+
+-- Stock purchase frames get one Snipe button each, and the click only adds a watch.
+do
+    local commodityFrame = CreateFrame("Frame", nil, AuctionHouseFrame)
+    AuctionHouseFrame.CommoditiesBuyFrame = commodityFrame
+    local display = CreateFrame("Frame", nil, commodityFrame)
+    commodityFrame.BuyDisplay = display
+    display.GetItemID = function(self) return self.itemID end
+    display.BuyButton = CreateFrame("Button", nil, display)
+    display.BuyButton:SetSize(196, 22)
+    local itemFrame = CreateFrame("Frame", nil, AuctionHouseFrame)
+    AuctionHouseFrame.ItemBuyFrame = itemFrame
+    itemFrame.BuyoutFrame = CreateFrame("Frame", nil, itemFrame)
+    itemFrame.BuyoutFrame.BuyoutButton = CreateFrame("Button", nil, itemFrame.BuyoutFrame)
+    itemFrame.BuyoutFrame.BuyoutButton:SetSize(110, 22)
+    itemFrame:Hide()
+    S.Show()
+
+    local commoditySnipe, itemSnipe
+    for _, widget in ipairs(client.frames) do
+        if widget.text == "Snipe" and widget.parent == display then commoditySnipe = widget end
+        if widget.text == "Snipe" and widget.parent == itemFrame.BuyoutFrame then itemSnipe = widget end
+    end
+    eq(commoditySnipe.points.TOP.relative, display.BuyButton); eq(commoditySnipe.points.TOP.target, "BOTTOM")
+    eq(commoditySnipe.width, 196); eq(commoditySnipe.height, 22)
+    eq(itemSnipe.points.RIGHT.relative, itemFrame.BuyoutFrame.BuyoutButton)
+    eq(itemSnipe:IsVisible(), false)
+
+    local watched, count = SniperDB.items, #SniperDB.items
+    local quotes, bids = #client.quotes, #client.bids
+    display.itemID = 85
+    client.uncached = display.itemID
+    S.panel:Hide(); commoditySnipe:Click(); eq(S.panel:IsVisible(), true)
+    eq(#watched, count)
+    client.uncached = nil; event("ITEM_DATA_LOAD_RESULT", 85, true)
+    local added = watched[count + 1]
+    eq(added.id, 85); eq(added.enabled, true); eq(added.price, nil)
+    submit(GetCurrentKeyBoardFocus(), "5s", "OnTabPressed")
+    submit(GetCurrentKeyBoardFocus(), "7")
+    find("CheckButton", nil, count + 1):Click()
+    commoditySnipe:Click()
+    eq(#watched, count + 1); eq(added.enabled, false); eq(added.price, 500); eq(added.limit, 7)
+    commodityFrame:Hide(); itemFrame:Show()
+    itemFrame.itemKey = C_AuctionHouse.MakeItemKey(86)
+    itemSnipe:Click()
+    eq(watched[count + 2].id, 86); eq(watched[count + 2].enabled, true)
+    eq(commoditySnipe:IsVisible(), false); eq(#client.quotes, quotes); eq(#client.bids, bids)
+    local frames = #client.frames
+    S.Show(); eq(#client.frames, frames)
+end
 print("Sniper: " .. checks .. " checks passed")

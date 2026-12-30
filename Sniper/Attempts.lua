@@ -45,6 +45,7 @@ function S.BeginAttempt(kind, match)
         attempt.market = S.scan.prices[row.id]
     else
         attempt.maxQty, attempt.minQty = row.limit, SniperDB.minQty
+        attempt.maxPurchaseQty = SniperDB.maxPurchaseQty
         attempt.preview = S.OrderSnapshot(match)
         attempt.retryOf = match.retry and match.retry.attemptID
     end

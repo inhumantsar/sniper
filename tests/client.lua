@@ -1,20 +1,22 @@
 -- Minimal, synchronous Forever client for exercising the actual TOC and scripts.
 local M = { now = 0, sent = {}, bids = {}, quotes = {}, confirms = {}, cancels = 0,
-    items = {}, commodities = {}, frames = {}, timers = {}, money = 1000000 }
+    items = {}, commodities = {}, frames = {}, timers = {}, money = 1000000,
+    browse = {}, browseQueries = {}, itemNames = {} }
 local widget, focus = {}, nil
 local function noop() end
 function widget:SetWordWrap(enabled) self.wordWrap = enabled end
 function widget:SetMotionScriptsWhileDisabled(enabled) self.disabledMotion = enabled end
 function widget:SetAlpha(alpha) self.alpha = alpha end
 function widget:SetTextColor(r, g, b) self.color = { r, g, b } end
-for method in ("SetJustifyH SetClampedToScreen SetMovable RegisterForDrag SetBlendMode SetVertexColor SetBackdrop SetBackdropColor SetBackdropBorderColor SetColorTexture AddMaskTexture SetAllPoints SetHighlightFontObject SetScale ClearAllPoints SetAutoFocus SetCursorPosition HighlightText EnableMouseWheel SetOrientation SetValueStep SetObeyStepOnDrag SetThumbTexture SetMinMaxValues StartMoving StopMovingOrSizing"):gmatch("%S+") do
+for method in ("SetJustifyH SetClampedToScreen SetMovable RegisterForDrag SetBlendMode SetVertexColor SetBackdrop SetBackdropColor SetBackdropBorderColor SetColorTexture AddMaskTexture SetAllPoints SetHighlightFontObject SetScale SetAutoFocus SetAltArrowKeyMode SetCursorPosition HighlightText EnableMouseWheel SetOrientation SetValueStep SetObeyStepOnDrag SetThumbTexture SetMinMaxValues StartMoving StopMovingOrSizing"):gmatch("%S+") do
     widget[method] = noop
 end
 function widget:SetPoint(point, relative, target, x, y)
     if type(relative) == "number" then relative, target, x, y = self.parent, point, relative, target end
     self.points = self.points or {}
-    self.points[point] = { relative = relative, x = x, y = y }
+    self.points[point] = { relative = relative, target = target, x = x, y = y }
 end
+function widget:ClearAllPoints() self.points = nil end
 function widget:SetSize(w, h) self.width, self.height = w, h end
 function widget:SetWidth(w) self.width = w end
 function widget:SetTextInsets(left, right, top, bottom) self.insets = { left, right, top, bottom } end
@@ -67,6 +69,8 @@ function widget:SetShown(v) if v then self:Show() else self:Hide() end end
 function widget:SetToplevel(value) self.toplevel = value end
 function widget:SetFrameStrata(strata) self.strata = strata end
 function widget:GetFrameStrata() return self.strata end
+function widget:SetFrameLevel(level) self.frameLevel = level end
+function widget:GetFrameLevel() return self.frameLevel or 1 end
 function widget:Raise() self.raised = true end
 function widget:Show() if not self.shown then self.shown = true; self:fire("OnShow") end end
 function widget:Hide() if self.shown then self.shown = false; self:fire("OnHide") end end
@@ -85,8 +89,8 @@ function widget:GetThumbTexture() return self end
 function widget:GetEffectiveScale() return 1 end
 function widget:GetRight() return 900 end
 function widget:GetLeft() return 10 end
-function widget:GetHeight() return 900 end
-function widget:GetWidth() return 1600 end
+function widget:GetHeight() return self.height or 900 end
+function widget:GetWidth() return self.width or 1600 end
 function widget:CreateTexture() return CreateFrame("Texture", nil, self) end
 widget.CreateMaskTexture = widget.CreateTexture
 widget.CreateFontString = widget.CreateTexture
@@ -145,9 +149,9 @@ GameTooltip = { SetOwner = noop, Show = noop, Hide = noop,
 ChatFrameUtil = { InsertLink = noop }
 C_Timer = { After = function(delay, fn) table.insert(M.timers, { at = M.now + delay, fn = fn }) end }
 C_Item = { RequestLoadItemDataByID = noop, GetItemInfo = function(id)
-    if id ~= M.uncached then return "Item " .. id, nil, nil, nil, nil, nil, nil, nil, nil, id + 200 end
+    if id ~= M.uncached then return M.itemNames[id] or "Item " .. id, nil, nil, nil, nil, nil, nil, nil, nil, id + 200 end
 end }
-Enum = { AuctionHouseSortOrder = { Price = 1, Buyout = 2 }, UITextureSliceMode = { Stretched = 0, Tiled = 1 } }
+Enum = { AuctionHouseSortOrder = { Price = 1, Buyout = 2, Name = 3 }, UITextureSliceMode = { Stretched = 0, Tiled = 1 } }
 local function send(key, sorts, separate)
     assert(sorts[1].sortOrder and sorts[1].reverseSort == false and separate)
     table.insert(M.sent, key.itemID)
@@ -199,9 +203,21 @@ C_AuctionHouse = {
     PostItem = function(loc, duration, quantity, bid, price) return post("item", loc, duration, quantity, price, bid) end,
     MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end,
     GetItemKeyInfo = function(key)
-        if key.itemID ~= M.missingKey then return { isCommodity = not M.items[key.itemID] } end
+        if key.itemID ~= M.missingKey then
+            local name = M.itemNames[key.itemID] or "Item " .. key.itemID
+            return { isCommodity = not M.items[key.itemID], itemName = name, iconFileID = key.itemID + 200 }
+        end
     end,
     IsThrottledMessageSystemReady = function() return not M.throttled end,
+    GetBrowseResults = function() return M.browse end,
+    SendBrowseQuery = function(query)
+        if M.browseError then error(M.browseError) end
+        assert(type(query.filters) == "table", "Browse query needs a filter list")
+        assert(#query.sorts == 2, "Browse query needs both stock sort fields")
+        local sort = Enum.AuctionHouseSortOrder
+        assert(query.sorts[1].sortOrder == sort.Price and query.sorts[2].sortOrder == sort.Name)
+        table.insert(M.browseQueries, query)
+    end,
     SendSearchQuery = send, SendSellSearchQuery = send,
     HasFullCommoditySearchResults = function() return not M.partial end,
     RequestMoreCommoditySearchResults = function(id) M.more = id; return false end,

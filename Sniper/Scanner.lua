@@ -31,7 +31,7 @@ end
 local function pass()
     local rows = {}
     for _, row in ipairs(SniperDB.items) do
-        if S.Eligible(row) then rows[#rows + 1] = row end
+        if S.Eligible(row, scan.auto) then rows[#rows + 1] = row end
     end
     scan.pass = #rows > 0 and rows or nil
     scan.index = 1
@@ -43,7 +43,7 @@ local function advance(message)
     -- A row can be disabled or removed after the pass was built.
     repeat
         scan.index = scan.index + 1
-    until not scan.pass[scan.index] or S.Eligible(scan.pass[scan.index])
+    until not scan.pass[scan.index] or S.Eligible(scan.pass[scan.index], scan.auto)
     if not scan.pass[scan.index] then
         scan.pass = nil
         if scan.auto then pass() end
@@ -93,6 +93,29 @@ function S.SetMinimum(value)
     update()
 end
 
+function S.SetMaxPurchaseQty(value)
+    if scan.pending or scan.post or SniperDB.maxPurchaseQty == value then return end
+    SniperDB.maxPurchaseQty = value
+    for i, order in ipairs(scan.offers) do
+        if value and order.quantity > value then
+            -- Keep the observed prices and supply when shrinking a cached offer.
+            local capped = {}
+            for key, entry in pairs(order) do capped[key] = entry end
+            capped.quantity, capped.total, capped.levels = value, 0, {}
+            local remaining = value
+            for _, level in ipairs(order.levels) do
+                local count = math.min(level.quantity, remaining)
+                capped.levels[#capped.levels + 1] = { unitPrice = level.unitPrice, quantity = count }
+                capped.total = capped.total + level.unitPrice * count
+                remaining = remaining - count
+                if remaining == 0 then break end
+            end
+            scan.offers[i] = capped
+        end
+    end
+    update()
+end
+
 function S.Changed(row)
     local rechecking = scan.recheck and scan.recheck.row == row
     if rechecking then
@@ -100,7 +123,7 @@ function S.Changed(row)
         -- A recheck queued behind another query is always the next slot.
         if scan.pass[scan.index] ~= row then table.remove(scan.pass, scan.index + 1) end
     end
-    local eligible = S.Eligible(row)
+    local eligible = S.Eligible(row, scan.auto)
     if not eligible then scan.prices[row.id] = nil end
     offer(row, nil)
     if scan.pass and scan.pass[scan.index] == row and (rechecking or scan.query or not eligible) then
@@ -128,12 +151,14 @@ end
 function S.Start(auto)
     if scan.pending or scan.post then return end
     S.Stop()
+    scan.auto = auto
     pass()
     if not scan.pass then
-        S.Notify("Enable an item with a price and a remaining quantity.")
+        scan.auto = false
+        S.Notify(auto and "Enable an item with a remaining quantity."
+            or "Enable an item with a price and a remaining quantity.")
         return
     end
-    scan.auto = auto
     update()
 end
 
@@ -158,7 +183,7 @@ local function finish(status, reason, message)
     if success then S.Record(pending.order) end
     if pending.attempt.stage == "quote" then AH.CancelCommoditiesPurchase() end
     if reason == "slippage" and pending.order.quantity > 1 then recheck(pending.order, pending.attempt.id) end
-    if success and scan.pass and not S.Eligible(scan.pass[scan.index]) then
+    if success and scan.pass and not S.Eligible(scan.pass[scan.index], scan.auto) then
         advance()
     else
         scan.due = GetTime() + DELAY
@@ -169,6 +194,7 @@ end
 -- Only a page sorted by the relevant price can rule out cheaper later pages.
 -- Equality still qualifies: more units at Max Price may follow.
 local function pastMaxPrice(q, commodity)
+    if not q.row.price then return false end
     if commodity then
         if q.buyoutSort then return false end
         local id = q.row.id
@@ -206,12 +232,15 @@ local function results(key, commodity)
     local full
     if commodity then full = AH.HasFullCommoditySearchResults(id)
     else full = AH.HasFullItemSearchResults(key) end
-    if not full and not pastMaxPrice(q, commodity) then
-        q.waiting = false
-        scan.due = GetTime() + DELAY
-        return
+    local complete = full or pastMaxPrice(q, commodity)
+    -- A price-only watch can stop on the first sorted page with a valid listing.
+    local sorted = (commodity and not q.buyoutSort) or (not commodity and q.buyoutSort)
+    if complete or (not q.row.price and sorted) then
+        local order, price, problem, rejected = S.Order(q.row, q.key, commodity, retry, scan.auto)
+        if complete or price then return searchResult(q.row, order, price, problem, rejected) end
     end
-    searchResult(q.row, S.Order(q.row, q.key, commodity, retry))
+    q.waiting = false
+    scan.due = GetTime() + DELAY
 end
 
 function S.Tick()
@@ -266,7 +295,7 @@ function S.Tick()
         return
     end
     local row = scan.pass[scan.index]
-    if not S.Eligible(row) then advance(); return end
+    if not S.Eligible(row, scan.auto) then advance(); return end
     if not AH.IsThrottledMessageSystemReady() then
         if now - scan.due >= TIMEOUT then
             searchResult(row, nil, nil, "Auction House busy. Skipped " .. row.name .. ".")
@@ -410,7 +439,7 @@ function S.AuctionEvent(event, a, b)
     elseif attempt.stage == "quote" and event == "COMMODITY_PRICE_UPDATED" then
         local changed = b ~= order.total
         attempt.quote = { unitPrice = a, total = b, money = GetMoney(), maxPrice = order.row.price,
-            maxQty = order.row.limit, enabled = order.row.enabled }
+            maxQty = order.row.limit, maxPurchaseQty = SniperDB.maxPurchaseQty, enabled = order.row.enabled }
         local problem, reason = S.ApplyQuote(order, a, b, attempt.quote.money)
         if problem then finish("failed", reason, problem); return end
         attempt.stage, p.deadline = "confirm", GetTime() + TIMEOUT

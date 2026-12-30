@@ -54,16 +54,17 @@ function S.Average(total, count)
     if count > 0 then return math.floor(total / count + 0.5) end
 end
 
-function S.Eligible(row)
-    return row.enabled and row.price and row.price > 0 and (not row.limit or row.limit > 0)
+function S.Eligible(row, allowUnpriced)
+    return row.enabled and (not row.limit or row.limit > 0)
+        and ((row.price and row.price > 0) or (row.price == nil and allowUnpriced))
 end
 
 -- One commodity order can span many prices. An individual auction buyout
 -- targets exactly one auction ID, even if a result represents similar items.
 -- Return the lowest available unit price separately, even above the buy limit.
-function S.Order(row, key, commodity, retry)
-    if not S.Eligible(row) then return end
-    local ah, id = C_AuctionHouse, row.id
+function S.Order(row, key, commodity, retry, allowUnpriced)
+    if not S.Eligible(row, allowUnpriced) then return end
+    local ah, id, maxPrice = C_AuctionHouse, row.id, row.price
     local market
     local order = { row = row, key = key, available = 0, quantity = 0, total = 0, levels = {} }
     if not commodity then
@@ -72,7 +73,7 @@ function S.Order(row, key, commodity, retry)
             if r and r.itemKey.itemID == id and r.auctionID and not r.containsOwnerItem and not r.containsAccountItem
                 and r.buyoutAmount and r.buyoutAmount > 0 and (not market or r.buyoutAmount < market) then
                 market = r.buyoutAmount
-                if market <= row.price then
+                if maxPrice and market <= maxPrice then
                     order.available = 1 -- A buyout targets one independent auction.
                     order.auctionID, order.quantity, order.total = r.auctionID, 1, market
                     order.levels[1] = { quantity = 1, unitPrice = market }
@@ -87,7 +88,7 @@ function S.Order(row, key, commodity, retry)
                 local available = r.quantity - (r.numOwnerItems or 0)
                 if available > 0 then
                     if not market or r.unitPrice < market then market = r.unitPrice end
-                    if r.unitPrice <= row.price then
+                    if maxPrice and r.unitPrice <= maxPrice then
                         if not supply[r.unitPrice] then prices[#prices + 1] = r.unitPrice end
                         supply[r.unitPrice] = (supply[r.unitPrice] or 0) + available
                         order.available = order.available + available
@@ -95,7 +96,7 @@ function S.Order(row, key, commodity, retry)
                 end
             end
         end
-        local limit = row.limit or math.huge
+        local limit = math.min(row.limit or math.huge, SniperDB.maxPurchaseQty or math.huge)
         if retry then
             -- Take all smaller eligible supply. If listings still show the
             -- rejected quantity, halve it rather than repeating that quote.
@@ -116,11 +117,12 @@ function S.Order(row, key, commodity, retry)
             order.quantity = order.quantity + count
         end
     end
-    -- Min Qty filters market supply, not the purchase size capped by Max Qty.
+    if not maxPrice then return nil, market end
+    -- The minimum filters supply before either purchase cap is applied.
     -- Keep rejected supply available to the purchase log, never to BUY.
     if order.quantity == 0 then return nil, market, nil, order end
     if order.available < (SniperDB.minQty or 0) then
-        return nil, market, retry and "Supply below Min Qty." or nil, order
+        return nil, market, retry and "Supply below Min Purchase Qty." or nil, order
     end
     return order, market
 end
@@ -129,7 +131,8 @@ end
 -- not an itemized fill. Check both so rounding cannot hide an over-limit total.
 function S.ApplyQuote(order, unitPrice, total, money)
     local row, qty = order.row, order.quantity
-    if not S.Eligible(row) or qty <= 0 or (row.limit and qty > row.limit) then
+    if not S.Eligible(row) or qty <= 0 or (row.limit and qty > row.limit)
+        or (SniperDB.maxPurchaseQty and qty > SniperDB.maxPurchaseQty) then
         return "Order no longer within limits.", "limits_changed"
     end
     if not unitPrice or unitPrice <= 0 or not total or total <= 0 then return "Quote unavailable.", "invalid_quote" end

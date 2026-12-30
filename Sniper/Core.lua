@@ -7,6 +7,8 @@ local frame = CreateFrame("Frame")
 local events = {
     "ADDON_LOADED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
     "ITEM_DATA_LOAD_RESULT", "UI_ERROR_MESSAGE",
+    "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
+    "AUCTION_HOUSE_BROWSE_FAILURE", "ITEM_KEY_ITEM_INFO_RECEIVED",
     "COMMODITY_SEARCH_RESULTS_UPDATED", "COMMODITY_SEARCH_RESULTS_ADDED",
     "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED",
     "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", "AUCTION_HOUSE_SHOW_ERROR",
@@ -22,6 +24,12 @@ frame:SetScript("OnEvent", function(self, event, first, ...)
             SniperDB = SniperDB or { items = {}, history = {} }
             S.LoadAttempts()
             hooksecurefunc(C_AuctionHouse, "StartCommoditiesPurchase", S.OtherQuote)
+            hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", S.OtherBrowseQuery)
+            for _, method in ipairs({ "SearchForFavorites", "SearchForItemKeys" }) do
+                if C_AuctionHouse[method] then
+                    hooksecurefunc(C_AuctionHouse, method, function() S.OtherBrowseQuery() end)
+                end
+            end
             S.Stop()
         elseif first ~= "Blizzard_Professions" then
             return
@@ -40,12 +48,16 @@ frame:SetScript("OnEvent", function(self, event, first, ...)
         end)
     elseif event == "AUCTION_HOUSE_CLOSED" then
         S.auctionOpen = false
+        S.ItemLookupEvent(event)
         local transaction = S.scan.pending or S.scan.post or S.scan.readyLure or S.scan.queuedLure
         if transaction then S.AttemptEvent(transaction.attempt, event) end
         S.RefreshRecipe()
         if S.panel then S.panel:Hide() end
     elseif event == "ITEM_DATA_LOAD_RESULT" then
         S.ItemLoaded(first, ...)
+    elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED"
+        or event == "AUCTION_HOUSE_BROWSE_FAILURE" or event == "ITEM_KEY_ITEM_INFO_RECEIVED" then
+        S.ItemLookupEvent(event, first)
     else
         if S.scan.post and S.PostEvent(event, first, ...) then return end
         S.AuctionEvent(event, first, ...)
@@ -55,5 +67,6 @@ end)
 -- Continue waiting for a submitted purchase receipt even if the panel closes.
 frame:SetScript("OnUpdate", function()
     if S.scan.post then S.TickPost()
-    elseif S.scan.pass or S.scan.auto or S.scan.pending or S.scan.queuedLure or S.scan.readyLure then S.Tick() end
+    elseif S.scan.pending then S.Tick()
+    elseif not S.TickItemLookup() and (S.scan.pass or S.scan.auto or S.scan.queuedLure or S.scan.readyLure) then S.Tick() end
 end)
