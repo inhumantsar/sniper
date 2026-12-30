@@ -47,6 +47,8 @@ Open the Auction House and the Sniper panel appears automatically. Drag the titl
 
 > **Tip:** To stop watching an item, select its row and click **Remove**. Your purchase history for that item stays saved.
 
+Already viewing an auction? Click **Snipe** below **Buy** for commodities or beside **Buyout** for individual items. This adds a checked watch without buying anything. Set **Max Price** to get offers. If you already watch the item, Sniper selects it and keeps your settings.
+
 ---
 
 ## How Sniper Protects Your Gold

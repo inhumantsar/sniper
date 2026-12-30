@@ -1089,4 +1089,47 @@ find("EditBox"):fire("OnEnter"); eq(client.tooltip, "Max Price"); eq(#client.too
 find("EditBox", nil, 2):fire("OnEnter"); eq(client.tooltip, "Max Qty"); eq(#client.tooltipLines, 1); find("EditBox", nil, 2):fire("OnLeave")
 find("Button", "Remove"):fire("OnEnter"); eq(client.tooltip, "Remove"); eq(#client.tooltipLines, 1); find("Button", "Remove"):fire("OnLeave")
 snipe:fire("OnEnter"); eq(client.tooltip, "Snipe Recipe Materials"); eq(#client.tooltipLines, 2); snipe:fire("OnLeave")
+-- A shortcut follows the stock pane's current item, even after Sniper is closed.
+do
+    local bulk = CreateFrame("Frame", nil, AuctionHouseFrame)
+    bulk.BuyButton = CreateFrame("Button", nil, bulk)
+    function bulk:GetItemID() return self.current end
+    local footer = CreateFrame("Frame", nil, AuctionHouseFrame)
+    footer.BuyoutButton = CreateFrame("Button", nil, footer)
+    AuctionHouseFrame.CommoditiesBuyFrame = { BuyDisplay = bulk }
+    AuctionHouseFrame.ItemBuyFrame = { BuyoutFrame = footer }
+    local function buttonFor(parent)
+        local result
+        for _, frame in ipairs(client.frames) do
+            if frame.parent == parent and frame:GetText() == "Snipe" then
+                eq(result, nil)
+                result = frame
+            end
+        end
+        return assert(result)
+    end
+    for i = 1, 2 do event("AUCTION_HOUSE_CLOSED"); event("AUCTION_HOUSE_SHOW"); wait(0) end
+    local fromBuy, fromBuyout = buttonFor(bulk), buttonFor(footer)
+    eq(fromBuy.points.TOPLEFT.relative, bulk.BuyButton)
+    eq(fromBuyout.points.RIGHT.relative, footer.BuyoutButton)
+    local existing = { id = 42, name = "Keep", icon = 1, price = 99, limit = 2, enabled = false }
+    local watches = { existing }
+    S.ReplaceWatches(watches)
+    local attemptsBefore = #SniperDB.attempts
+    S.panel:Hide(); bulk.current = 42; fromBuy:Click()
+    eq(S.panel:IsVisible(), true); eq(#watches, 1); eq(watches[1], existing)
+    eq(existing.enabled, false); eq(existing.price, 99); eq(existing.limit, 2)
+    bulk.current, client.uncached = 43, 43
+    fromBuy:Click(); eq(#watches, 1)
+    client.uncached = nil; event("ITEM_DATA_LOAD_RESULT", 43, true)
+    eq(watches[2].id, 43); eq(watches[2].enabled, true); eq(watches[2].price, nil)
+    eq(GetCurrentKeyBoardFocus(), find("CheckButton", nil, 2).parent.price)
+    local item = C_AuctionHouse.MakeItemKey(44)
+    AuctionHouseFrame.ItemBuyFrame.itemKey = item
+    item.battlePetSpeciesID = 6; fromBuyout:Click(); eq(#watches, 2)
+    item.battlePetSpeciesID = 0; fromBuyout:Click()
+    eq(watches[3].id, 44); eq(watches[3].enabled, true)
+    eq(#SniperDB.attempts, attemptsBefore); status("Stopped")
+end
+
 print("Sniper: " .. checks .. " checks passed")

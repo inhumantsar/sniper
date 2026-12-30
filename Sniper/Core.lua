@@ -36,6 +36,7 @@ frame:SetScript("OnEvent", function(self, event, first, ...)
         C_Timer.After(0, function()
             if not S.auctionOpen then return end
             S.Show()
+            if S.panel then S.AttachWatchShortcuts(AuctionHouseFrame) end
             S.RefreshRecipe()
         end)
     elseif event == "AUCTION_HOUSE_CLOSED" then

@@ -181,7 +181,8 @@ local function edit(cell, index, key, x, width, parse, title, tip)
     return box
 end
 
-local function add(id)
+local function add(watch)
+    local id = watch.id
     if S.scan.pending or S.scan.post then return end
     if not id or id < 1 or id > 2147483647 then S.Notify("Enter an item ID or item link."); return end
     clearFocus()
@@ -198,16 +199,17 @@ local function add(id)
     if not index then
         local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(id)
         if not name then
-            loading = id
+            loading = watch
             C_Item.RequestLoadItemDataByID(id)
             S.Notify("Loading item #" .. id .. "…")
             C_Timer.After(8, function()
-                if loading == id then loading = nil; S.Notify("Item not found. Check the ID.") end
+                if loading == watch then loading = nil; S.Notify("Item not found. Check the ID.") end
             end)
             return
         end
         index = #rows + 1
-        rows[index] = { id = id, name = name, icon = icon, enabled = false }
+        watch.name, watch.icon = name, icon
+        rows[index] = watch
     end
     selected = rows[index]
     input:SetText("")
@@ -216,24 +218,65 @@ local function add(id)
 end
 
 function S.ItemLoaded(id, success)
-    if not loading or loading ~= id then return end
+    if not loading or id ~= loading.id then return end
+    local watch = loading
     loading = nil
     if not success or not C_Item.GetItemInfo(id) then S.Notify("Item not found. Check the ID."); return end
-    add(id)
+    add(watch)
+end
+
+-- The stock buy panes are reused for different listings. Resolve the item on click.
+local function shortcut(pane, currentItem)
+    local button = CreateFrame("Button", nil, pane, "UIPanelButtonTemplate")
+    button:SetText("Snipe")
+    button.ignoreInLayout = true
+    S.Tooltip(button, "Watch this item", "Add it to Sniper without buying it. Existing settings stay unchanged.")
+    button:SetScript("OnClick", function()
+        if not S.auctionOpen then return end
+        if S.scan.pending or S.scan.post then return S.Notify("Finish the current transaction first.") end
+        local id = currentItem()
+        if not id or id <= 0 then return S.Notify("Select an auction item Sniper can watch.") end
+        if not S.panel:IsVisible() then S.Show() end
+        S.panel:Raise()
+        add({ id = id, enabled = true })
+    end)
+    return button
+end
+
+local commodityButton, itemButton
+function S.AttachWatchShortcuts(auction)
+    local display = auction.CommoditiesBuyFrame and auction.CommoditiesBuyFrame.BuyDisplay
+    if not commodityButton and display and display.BuyButton and display.GetItemID then
+        commodityButton = shortcut(display, function() return display:GetItemID() end)
+        commodityButton:SetHeight(22)
+        commodityButton:SetPoint("TOPLEFT", display.BuyButton, "BOTTOMLEFT", 0, -4)
+        commodityButton:SetPoint("TOPRIGHT", display.BuyButton, "BOTTOMRIGHT", 0, -4)
+    end
+    local pane = auction.ItemBuyFrame
+    local footer = pane and pane.BuyoutFrame
+    if not itemButton and footer and footer.BuyoutButton then
+        itemButton = shortcut(footer, function()
+            local item = pane.itemKey
+            if item and not (item.battlePetSpeciesID and item.battlePetSpeciesID > 0) then return item.itemID end
+        end)
+        itemButton:SetSize(60, 22)
+        itemButton:SetPoint("RIGHT", footer.BuyoutButton, "LEFT", -4, 0)
+    end
 end
 
 local function drop()
     local kind, id = GetCursorInfo()
     if kind == "item" and not S.scan.pending and not S.scan.post then
         ClearCursor()
-        add(id)
+        add({ id = id, enabled = false })
         return true
     end
 end
 
 local function submit()
     local text = input:GetText()
-    add(tonumber(text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$")))
+    local id = tonumber(text:match("item:(%d+)") or text:match("^%s*(%d+)%s*$"))
+    add({ id = id, enabled = false })
 end
 
 local function insertLink(link)
