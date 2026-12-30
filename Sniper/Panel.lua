@@ -231,9 +231,9 @@ local function create()
     manual:SetMotionScriptsWhileDisabled(true)
     showAutoTip = S.Tooltip(auto, function()
         if scan.auto or scan.recheck then return "Stop Scanning", "Stop the active scan." end
-        return "Auto Scan", "Continuously scan enabled items and refresh matches. Never buys automatically."
+        return "Auto Scan", "Keep checking prices. Only watches with a Max Price can show BUY offers. Never buys automatically."
     end)
-    S.Tooltip(manual, "Manual Scan", "Run a single scan pass across your enabled items.")
+    S.Tooltip(manual, "Manual Scan", "Check each enabled watch with a Max Price once.")
     panel:SetScript("OnUpdate", animate)
 end
 

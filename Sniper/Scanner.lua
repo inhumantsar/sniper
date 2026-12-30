@@ -28,10 +28,15 @@ local function offer(row, order)
     if order then table.insert(scan.offers, order) end
 end
 
+local function canScan(row)
+    if scan.auto and row.price == nil then return S.Watched(row) end
+    return S.Eligible(row)
+end
+
 local function pass()
     local rows = {}
     for _, row in ipairs(SniperDB.items) do
-        if S.Eligible(row) then rows[#rows + 1] = row end
+        if canScan(row) then rows[#rows + 1] = row end
     end
     scan.pass = #rows > 0 and rows or nil
     scan.index = 1
@@ -43,7 +48,7 @@ local function advance(message)
     -- A row can be disabled or removed after the pass was built.
     repeat
         scan.index = scan.index + 1
-    until not scan.pass[scan.index] or S.Eligible(scan.pass[scan.index])
+    until not scan.pass[scan.index] or canScan(scan.pass[scan.index])
     if not scan.pass[scan.index] then
         scan.pass = nil
         if scan.auto then pass() end
@@ -100,7 +105,7 @@ function S.Changed(row)
         -- A recheck queued behind another query is always the next slot.
         if scan.pass[scan.index] ~= row then table.remove(scan.pass, scan.index + 1) end
     end
-    local eligible = S.Eligible(row)
+    local eligible = canScan(row)
     if not eligible then scan.prices[row.id] = nil end
     offer(row, nil)
     if scan.pass and scan.pass[scan.index] == row and (rechecking or scan.query or not eligible) then
@@ -128,12 +133,14 @@ end
 function S.Start(auto)
     if scan.pending or scan.post then return end
     S.Stop()
+    scan.auto = auto
     pass()
     if not scan.pass then
-        S.Notify("Enable an item with a price and a remaining quantity.")
+        scan.auto = false
+        S.Notify(auto and "Check a watch with Max Qty above zero or blank."
+            or "Manual Scan needs a checked watch with a Max Price and remaining quantity.")
         return
     end
-    scan.auto = auto
     update()
 end
 
@@ -158,7 +165,7 @@ local function finish(status, reason, message)
     if success then S.Record(pending.order) end
     if pending.attempt.stage == "quote" then AH.CancelCommoditiesPurchase() end
     if reason == "slippage" and pending.order.quantity > 1 then recheck(pending.order, pending.attempt.id) end
-    if success and scan.pass and not S.Eligible(scan.pass[scan.index]) then
+    if success and scan.pass and not canScan(scan.pass[scan.index]) then
         advance()
     else
         scan.due = GetTime() + DELAY
@@ -206,12 +213,19 @@ local function results(key, commodity)
     local full
     if commodity then full = AH.HasFullCommoditySearchResults(id)
     else full = AH.HasFullItemSearchResults(key) end
-    if not full and not pastMaxPrice(q, commodity) then
-        q.waiting = false
-        scan.due = GetTime() + DELAY
-        return
+    if q.row.price == nil then
+        -- A partial page is conclusive only if the search was sorted by the
+        -- right price and at least one listing belongs to another seller.
+        local sorted = commodity and not q.buyoutSort or not commodity and q.buyoutSort
+        if full or sorted then
+            local lowest = S.MarketPrice(id, q.key, commodity)
+            if full or lowest then return searchResult(q.row, nil, lowest) end
+        end
+    elseif full or pastMaxPrice(q, commodity) then
+        return searchResult(q.row, S.Order(q.row, q.key, commodity, retry))
     end
-    searchResult(q.row, S.Order(q.row, q.key, commodity, retry))
+    q.waiting = false
+    scan.due = GetTime() + DELAY
 end
 
 function S.Tick()
@@ -266,7 +280,7 @@ function S.Tick()
         return
     end
     local row = scan.pass[scan.index]
-    if not S.Eligible(row) then advance(); return end
+    if not canScan(row) then advance(); return end
     if not AH.IsThrottledMessageSystemReady() then
         if now - scan.due >= TIMEOUT then
             searchResult(row, nil, nil, "Auction House busy. Skipped " .. row.name .. ".")

@@ -169,7 +169,6 @@ local function edit(cell, index, key, x, width, parse, title, tip)
         if err then S.Notify(err) end
         if not err and row and not S.scan.pending and not S.scan.post and value ~= row[key] then
             row[key] = value
-            if key == "price" and not value then row.enabled = false end
             S.Changed(row)
         else
             setValue(self, self.saved or "")
@@ -318,20 +317,11 @@ local function makeRow(i)
     cell.check:SetPoint("LEFT", -2, 0)
     cell.check:SetSize(26, 26)
     cell.check:SetMotionScriptsWhileDisabled(true)
-    S.Tooltip(cell.check, function()
-        if cell.row and cell.row.price then return "Watch Item", "Include this item in scans." end
-        return "Watch Item", "Set a Max Price first to enable this watch."
-    end)
+    S.Tooltip(cell.check, "Watch Item", "Check to scan this item. Leave Max Price blank to monitor prices only in Auto Scan.")
     cell.check:SetScript("OnClick", function(self)
         local checked = self:GetChecked() and true or false
         clearFocus()
         local row = cell.row
-        if not row.price and checked then
-            self:SetChecked(false)
-            cell.price:SetFocus()
-            S.Notify("Set a max price before enabling.")
-            return
-        end
         row.enabled = checked
         S.Changed(row)
     end)
@@ -339,7 +329,7 @@ local function makeRow(i)
     cell.icon:SetSize(21, 21)
     cell.icon:SetPoint("LEFT", 25, 0)
     cell.name = S.Label(cell, "", 50, -5, 108, "LEFT")
-    cell.price = edit(cell, i, "price", 166, 65, S.Price, "Max Price", "Most you'll pay per item (e.g. 4g 50s, 4.5g, or 30c). Sniper will never buy above this price.")
+    cell.price = edit(cell, i, "price", 166, 65, S.Price, "Max Price", "Most you'll pay per item (e.g. 4g 50s, 4.5g, or 30c). Leave blank for price tracking only in Auto Scan.")
     cell.limit = edit(cell, i, "limit", 244, 49, S.Quantity, "Max Qty", "How many more to buy (counts down as you purchase). Leave blank for unlimited, or 0 to pause.")
     cell.market = S.Label(cell, "", MARKET_X, -5, MARKET_WIDTH, "RIGHT", "GameFontHighlightSmall")
     cell.bought = S.Label(cell, "", BOUGHT_X, -5, TABLE_WIDTH - BOUGHT_X, "RIGHT", "GameFontHighlightSmall")

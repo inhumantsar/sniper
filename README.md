@@ -39,10 +39,10 @@ Open the Auction House and the Sniper panel appears automatically. Drag the titl
 
 1. **Add items to watch:** Drag and drop an item onto the list, or click the input box and Shift-click an item link (or type its item ID) and press **Enter**.
 2. **Set your price and limit:**
-   - **Max Price:** The most you'll pay per item—enter formats like `4g 50s`, `4.5g`, `4g50s50c`, or `30c`.
+   - **Max Price:** The most you'll pay per item. Try `4g 50s`, `4.5g`, or `30c`. Just checking prices? Leave it blank and check the row. **Auto Scan** will update **Price** without offering to buy. Set a price before using **BUY** or **Plant Lure**.
    - **Max Qty:** How many you still want to buy. Leave it blank for unlimited, or set `0` to pause without removing the row.
    - Press **Enter** to save, **Tab** to jump to the next field, or **Escape** to cancel. Check the box on the left to enable the watch.
-3. **Start scanning:** Click **Manual Scan** for a single pass, or **Auto Scan** to keep scanning continuously (the button changes to **Stop** while running).
+3. **Start scanning:** **Manual Scan** checks watches with a **Max Price** once. **Auto Scan** keeps checking all enabled watches, including price-only rows, until you click **Stop**.
 4. **Grab the deal:** When a listing meets your rules, the **BUY** button lights up with the item, quantity, average unit price, and total cost. Click **BUY**—or bind **Sniper → Buy current match** in WoW's **Key Bindings** menu for faster sniping.
 
 > **Tip:** Click a row to select it. The gold band marks the item **Remove** will take off your list, not the item being scanned. The checkbox controls scanning. Removing a watch keeps its purchase history.
@@ -77,7 +77,7 @@ Sniper integrates directly with your Professions window to help you craft for le
 - **Live Auction & Vendor Prices** *(requires Auctionator)*: Open any recipe to see **Auction** unit prices under each material, plus **Vendor** prices whenever Auctionator knows a merchant sells it—so you never overpay on the Auction House for a cheap vendor mat. *(Visit a merchant who stocks the material once to populate Auctionator's vendor cache.)*
   - While the Auction House is open, Sniper's scans refresh those auction prices live. Away from the Auction House, Sniper displays Auctionator's last known price.
 - **One-Click Recipe Sniping:** With the Auction House open, click **Snipe** beside the materials list to load every material for that recipe straight into Sniper, one row per item. *(Works even without Auctionator.)*
-  - **Heads up:** Clicking **Snipe** replaces your current saved watchlist (and stops any active scan). Your purchase history and session totals are kept. Imported rows start checked with blank **Max Price** and are skipped until you fill in your target prices.
+  - **Heads up:** Clicking **Snipe** replaces your saved watchlist and stops the active scan. Your purchase history and session totals are kept. The materials start checked, so you can run **Auto Scan** right away to compare prices. Enter a **Max Price** for each material you want to buy.
 
 ---
 

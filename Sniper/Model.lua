@@ -54,8 +54,52 @@ function S.Average(total, count)
     if count > 0 then return math.floor(total / count + 0.5) end
 end
 
+function S.Watched(row)
+    return row.enabled and (row.limit == nil or row.limit > 0)
+end
+
+-- Orders, quotes and lures always require a positive ceiling, even in Auto Scan.
 function S.Eligible(row)
-    return row.enabled and row.price and row.price > 0 and (not row.limit or row.limit > 0)
+    return S.Watched(row) and (row.price or 0) > 0
+end
+
+local function bestBuyout(id, key)
+    local price, auction
+    for i = 1, C_AuctionHouse.GetNumItemSearchResults(key) do
+        local item = C_AuctionHouse.GetItemSearchResultInfo(key, i)
+        if item and item.auctionID and item.itemKey.itemID == id and not item.containsOwnerItem
+            and not item.containsAccountItem and (item.buyoutAmount or 0) > 0
+            and (not price or item.buyoutAmount < price) then
+            price, auction = item.buyoutAmount, item.auctionID
+        end
+    end
+    return price, auction
+end
+
+-- Without a ceiling, only compute the market price. Don't build purchase tiers.
+local function commodityMarket(id, ceiling)
+    local market, supply, prices, count = nil, ceiling and {}, ceiling and {}, 0
+    for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(id) do
+        local item = C_AuctionHouse.GetCommoditySearchResultInfo(id, i)
+        if item and item.itemID == id and not item.containsAccountItem and item.unitPrice > 0 then
+            local units = item.quantity - (item.numOwnerItems or 0)
+            if units > 0 then
+                local price = item.unitPrice
+                if not market or price < market then market = price end
+                if ceiling and price <= ceiling then
+                    if not supply[price] then prices[#prices + 1] = price end
+                    supply[price] = (supply[price] or 0) + units
+                    count = count + units
+                end
+            end
+        end
+    end
+    return market, supply, prices, count
+end
+
+function S.MarketPrice(id, key, commodity)
+    if commodity then return (commodityMarket(id)) end
+    return (bestBuyout(id, key))
 end
 
 -- One commodity order can span many prices. An individual auction buyout
@@ -63,38 +107,19 @@ end
 -- Return the lowest available unit price separately, even above the buy limit.
 function S.Order(row, key, commodity, retry)
     if not S.Eligible(row) then return end
-    local ah, id = C_AuctionHouse, row.id
-    local market
+    local id, market = row.id
     local order = { row = row, key = key, available = 0, quantity = 0, total = 0, levels = {} }
     if not commodity then
-        for i = 1, ah.GetNumItemSearchResults(key) do
-            local r = ah.GetItemSearchResultInfo(key, i)
-            if r and r.itemKey.itemID == id and r.auctionID and not r.containsOwnerItem and not r.containsAccountItem
-                and r.buyoutAmount and r.buyoutAmount > 0 and (not market or r.buyoutAmount < market) then
-                market = r.buyoutAmount
-                if market <= row.price then
-                    order.available = 1 -- A buyout targets one independent auction.
-                    order.auctionID, order.quantity, order.total = r.auctionID, 1, market
-                    order.levels[1] = { quantity = 1, unitPrice = market }
-                end
-            end
+        local auction
+        market, auction = bestBuyout(id, key)
+        if market and market <= row.price then
+            order.available, order.quantity = 1, 1
+            order.auctionID, order.total = auction, market
+            order.levels[1] = { quantity = 1, unitPrice = market }
         end
     else
-        local supply, prices = {}, {}
-        for i = 1, ah.GetNumCommoditySearchResults(id) do
-            local r = ah.GetCommoditySearchResultInfo(id, i)
-            if r and r.itemID == id and not r.containsAccountItem and r.unitPrice > 0 then
-                local available = r.quantity - (r.numOwnerItems or 0)
-                if available > 0 then
-                    if not market or r.unitPrice < market then market = r.unitPrice end
-                    if r.unitPrice <= row.price then
-                        if not supply[r.unitPrice] then prices[#prices + 1] = r.unitPrice end
-                        supply[r.unitPrice] = (supply[r.unitPrice] or 0) + available
-                        order.available = order.available + available
-                    end
-                end
-            end
-        end
+        local supply, prices
+        market, supply, prices, order.available = commodityMarket(id, row.price)
         local limit = row.limit or math.huge
         if retry then
             -- Take all smaller eligible supply. If listings still show the

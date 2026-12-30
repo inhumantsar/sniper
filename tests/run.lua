@@ -275,9 +275,8 @@ local sent = #client.sent; wait(20); eq(#client.sent, sent)
 -- Edits must invalidate the actual offer, not only its display.
 manual:Click(); nextOffer()
 submit(find("EditBox"), ""); status("Stopped")
-eq(rows[1].enabled, false); eq(find("CheckButton"):GetChecked(), false)
-local edit = find("EditBox")
-edit:SetFocus(); edit:SetText("5s"); find("CheckButton"):Click()
+eq(rows[1].enabled, true); eq(S.scan.match, nil)
+submit(find("EditBox"), "5s")
 eq(rows[1].price, 500); eq(rows[1].enabled, true)
 submit(find("EditBox", nil, 2), "4")
 client.commodities[11] = { tier(11, 3, 400), tier(11, 2, 450) }
@@ -1032,12 +1031,17 @@ for _, unit in ipairs({ 601, 375 }) do
     eq(lookups, before); wait(0)
     eq(S.scan.prices[4338], unit)
     eq(price:GetText(), caption .. " " .. S.Money(unit, true))
-    eq(priceLabel(dye):GetText(), caption .. " |cff999999—|r")
     if unit == 601 then
         wait(1); eq(price:GetText(), caption .. " " .. S.Money(unit, true))
+        wait(0.21); eq(client.sent[#client.sent], 2325)
+        client.commodities[2325] = { tier(2325, 2, 105) }
+        event("COMMODITY_SEARCH_RESULTS_UPDATED", 2325); wait(0)
+        eq(priceLabel(dye):GetText(), caption .. " " .. S.Money(105, true))
+        eq(S.scan.match, nil)
+        find("CheckButton", nil, 2):Click() -- Isolate the cloth cache for subsequent passes.
     end
 end
-eq(#client.sent, sent + 2); sent = #client.sent
+eq(#client.sent, sent + 3); sent = #client.sent
 cached[4338] = 355; wait(1); eq(#client.sent, sent)
 eq(price:GetText(), caption .. " " .. S.Money(355, true))
 -- A scan can supply the first known price. An empty result falls back to
@@ -1144,6 +1148,58 @@ do
     item.battlePetSpeciesID = 0; fromBuyout:Click()
     eq(watches[3].id, 44); eq(watches[3].enabled, true)
     eq(#SniperDB.attempts, attemptsBefore); status("Stopped")
+end
+
+-- Unpriced watches can read the market but cannot order or list, even with a lure override.
+do
+    local id = 1234
+    local watch = { id = id, name = "Silk", icon = 1, enabled = false }
+    S.ReplaceWatches({ watch })
+    local cell = find("CheckButton").parent
+    cell.check:Click(); eq(cell.check:GetChecked(), true)
+    local before = #client.sent
+    manual:Click(); status("Stopped"); wait(2); eq(#client.sent, before)
+    submit(cell.limit, "0"); auto:Click(); status("Stopped")
+    submit(cell.limit, "3"); submit(lurePrice, "1s"); auto:Click(); status("Watching")
+    eq(lure:IsEnabled(), false); eq(S.LurePrice(watch), nil)
+    client.partial, client.more = true, nil
+    client.commodities[id] = { tier(id, 3, 12, 3) }
+    wait(1.3); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    wait(1.3); eq(client.more, id)
+    client.commodities[id][2] = tier(id, 8, 325, 2)
+    event("COMMODITY_SEARCH_RESULTS_ADDED", id)
+    eq(S.scan.prices[id], 325); eq(S.scan.query, nil); eq(#S.scan.offers, 0)
+    eq(S.Order(watch, C_AuctionHouse.MakeItemKey(id), true), nil)
+    local prior = #client.quotes
+    client.key(); buy:Click(); eq(#client.quotes, prior)
+    client.partial = false
+    submit(cell.price, "4s"); wait(1.3); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    status("Match Found"); eq(S.scan.match.quantity, 3)
+    submit(cell.price, ""); status("Watching"); eq(#S.scan.offers, 0)
+    client.commodities[id] = {}; wait(1.3); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
+    eq(market(1), ""); eq(cell.check:GetChecked(), true); S.Stop()
+    submit(lurePrice, "")
+end
+
+-- An item search without a known buyout sort must page past the first buyout.
+do
+    local id = 1235
+    local gearKey = C_AuctionHouse.MakeItemKey(id)
+    S.ReplaceWatches({ { id = id, name = "Boots", icon = 1, enabled = true } })
+    client.items[id] = {
+        { auctionID = 1, itemKey = gearKey, buyoutAmount = 2, containsAccountItem = true },
+        { auctionID = 2, itemKey = gearKey, buyoutAmount = 550 },
+    }
+    client.missingKey, client.partial, client.more = id, true, nil
+    auto:Click(); wait(1.3); event("ITEM_SEARCH_RESULTS_UPDATED", gearKey)
+    eq(market(1), ""); wait(1.3); eq(client.more, id)
+    client.items[id][3] = { auctionID = 3, itemKey = gearKey, buyoutAmount = 301 }
+    client.partial, client.missingKey = false, nil
+    event("ITEM_SEARCH_RESULTS_ADDED", gearKey)
+    eq(S.scan.prices[id], 301); eq(S.scan.match, nil)
+    client.partial = true; wait(1.3); event("ITEM_SEARCH_RESULTS_UPDATED", gearKey)
+    eq(S.scan.query, nil); eq(S.scan.prices[id], 301); eq(S.scan.match, nil)
+    client.partial = false; S.Stop()
 end
 
 print("Sniper: " .. checks .. " checks passed")
