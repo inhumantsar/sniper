@@ -39,7 +39,7 @@ Open the Auction House and the Sniper panel appears automatically. Drag the titl
 
 1. **Add items to watch:** Drag and drop an item onto the list, or click the input box and Shift-click an item link (or type its item ID) and press **Enter**.
 2. **Set your price and limit:**
-   - **Max Price:** The most you'll pay per item. Try `4g 50s`, `4.5g`, or `30c`. Just checking prices? Leave it blank and check the row. **Auto Scan** will update **Price** without offering to buy. Set a price before using **BUY** or **Plant Lure**.
+   - **Max Price:** The most you'll pay per item. Try `4g 50s`, `4.5g`, or `30c`. Just checking prices? Leave it blank and check the row. **Auto Scan** will update **Price** without offering to buy. Set a price before using **BUY** or **Post Lure**.
    - **Max Qty:** How many you still want to buy. Leave it blank for unlimited, or set `0` to pause without removing the row.
    - Press **Enter** to save, **Tab** to jump to the next field, or **Escape** to cancel. Check the box on the left to enable the watch.
 3. **Start scanning:** **Manual Scan** checks watches with a **Max Price** once. **Auto Scan** keeps checking all enabled watches, including price-only rows, until you click **Stop**.
@@ -54,10 +54,10 @@ Already viewing an auction? Click **Snipe** below **Buy** for commodities or to 
 ## How Sniper Protects Your Gold
 
 ### Slippage Protection (Commodities)
-Commodity prices move fast. When you click **BUY**, WoW locks in a quote for the current available quantity at or below your **Max Price**:
-- If the quote still fits your **Max Price** and your available gold, Sniper completes the purchase.
-- If the price jumped above your **Max Price**, Sniper **cancels automatically**—you never overpay.
-- If a smaller order could still meet **Min Qty**, Sniper rechecks the item and may offer a **Retry**. Review the new amount and press **BUY** again.
+When you click **BUY**, Sniper checks current listings and requests a quote from the Auction House.
+- If the quote fits your **Max Price** and available gold, Sniper confirms the order. The server can still reject it.
+- If the quote exceeds **Max Price**, Sniper cancels it automatically.
+- If a smaller order could still meet **Min Qty**, Sniper prioritizes a fresh search immediately after slippage or 500 ms after an explicit confirmation rejection. It waits for Auction House readiness and any in-flight search. A database error can trigger one more **search**, never an automatic purchase. Review the **Retry** amount and press **BUY** again. A missing receipt is not a rejection; check your mail before trying again.
 - Only completed purchases reduce your remaining **Max Qty**.
 
 ### Choosing how much to buy
@@ -98,9 +98,10 @@ In Auction House trading, **planting a lure** means posting a single cheap item 
 > **Warning:** Planting a lure posts a **real item from your bags** onto the Auction House at a low price. Another player can buy it before you cancel or snipe anything—only use this with items you're willing to sell at that price.
 
 1. Set **Lure Price** if you want a custom listing price for lures (e.g. `4g 50s`), or leave it blank to use the item's **Max Price**. *(Setting **Lure Price** never changes your buying **Max Price**.)*
-2. Click **Plant Lure** to queue **1** item from your bags for the row currently **highlighted by the scanner** (not necessarily the row you clicked or the item shown on the **BUY** button).
-3. As soon as the current scan finishes, Sniper checks your bags and deposit, pauses scanning, and turns the button into **Post Lure** with the exact item and price displayed.
-4. **Left-click Post Lure** to post the auction (using your normal Auction House duration and deposit), or **right-click Post Lure** to cancel and resume scanning. If you don't click within 30 seconds—or if you press **Stop**, change **Lure Price**, or close the Auction House—the lure cancels automatically.
+2. Check the item and price on the button (for example, **Post 1x @ 1s 95c: Runecloth**). It follows the **scanner highlight**, not necessarily the selected watch or the **BUY** offer. Hover for the full name, price source, duration, and deposit.
+3. **Left-click once to list one item immediately.** Sniper does not ask again. If the Auction House shows its own warning, review it before accepting.
+
+Posting is disabled during searches, purchases, rechecks, and other busy periods. Nothing is queued. If the target or terms change during a click, check the button and click again. If a posting receipt is missing, check your auctions before retrying.
 
 ---
 
@@ -115,5 +116,5 @@ In Auction House trading, **planting a lure** means posting a single cheap item 
 
 ## Troubleshooting & Development
 
-- **Reporting a purchase or lure issue?** Sniper logs detailed attempt diagnostics in SavedVariables—see [docs/diagnostics.md](docs/diagnostics.md) for what to share.
+- **Reporting a purchase or lure issue?** See [diagnostics](docs/diagnostics.md) for what to share. For extra scan, purchase, and lure details, turn on **Debug → Enable logging** in Sniper settings before reproducing the issue.
 - **Contributing or running tests?** See [docs/development.md](docs/development.md).

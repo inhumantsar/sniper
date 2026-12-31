@@ -85,14 +85,10 @@ function S.Render(errorMessage)
         scan.matchError = { message = errorMessage, started = GetTime() }
     end
     if not panel then return end
-    local lure = scan.readyLure
-    local ready = scan.status == "Match Found" and not scan.post and not lure
+    local ready = scan.status == "Match Found" and not scan.post
     local order = scan.pending and scan.pending.order or scan.match
     local text = ""
-    if lure then
-        text = "|cffffd100Ready: 1x " .. lure.row.name .. " @ " .. S.Money(lure.price, true)
-            .. "|r  —  Post Lure or right-click to cancel"
-    elseif scan.recheck then
+    if scan.recheck then
         local row = scan.recheck.row
         text = "|cffffd100Rechecking |T" .. row.icon .. ":18:18:0:0|t " .. row.name .. " for a smaller order...|r"
     elseif order then

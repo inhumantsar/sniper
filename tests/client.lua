@@ -1,6 +1,7 @@
 -- Minimal, synchronous Forever client for exercising the actual TOC and scripts.
 local M = { now = 0, sent = {}, bids = {}, quotes = {}, confirms = {}, cancels = 0,
     items = {}, commodities = {}, frames = {}, timers = {}, money = 1000000 }
+local unsupportedEvents = ... or {}
 local widget, focus = {}, nil
 local function noop() end
 function widget:SetWordWrap(enabled) self.wordWrap = enabled end
@@ -42,7 +43,11 @@ end
 function widget:fire(k, ...)
     if self.scripts[k] then self.scripts[k](self, ...) end
 end
-function widget:RegisterEvent(event) self.events[event] = true end
+function widget:RegisterEvent(event)
+    if unsupportedEvents[event] == "error" then error("Unknown event: " .. event) end
+    if unsupportedEvents[event] == "false" then return false end
+    self.events[event] = true
+end
 function widget:UnregisterEvent(event) self.events[event] = nil end
 function widget:SetText(text) self.text = tostring(text); self:fire("OnTextChanged") end
 widget.SetTextToFit = widget.SetText
@@ -127,6 +132,7 @@ end
 function GetCurrentKeyBoardFocus() return focus end
 function GetBuildInfo() return nil, nil, nil, 16001 end
 function GetTime() return M.now end
+function GetTimePreciseSec() return M.now end
 function GetServerTime() return 12345 end
 function GetMoney() return M.money end
 function GetCursorInfo() if M.cursor then return "item", M.cursor end end
@@ -173,7 +179,8 @@ end
 M.bag, M.posts, M.deposit = {}, {}, 25
 NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4
 Enum.ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 }
-function GetCVar(name) if name == "auctionHouseDurationDropdown" then return "2" end end
+Enum.AuctionHouseError = { DatabaseError = 10 }
+function GetCVar(name) if name == "auctionHouseDurationDropdown" then return M.duration or "2" end end
 function StaticPopup_Visible() return M.warning end
 function StaticPopup_Hide() M.warning = false end
 ItemLocation = {}

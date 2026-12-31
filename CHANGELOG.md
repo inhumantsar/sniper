@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- Added opt-in **Debug → Enable logging** with a per-character ring of the last 1,000 qualifying checks, purchases, slippage rechecks, and Plant/Post Lure events, including Auction House timings.
+- Added a hidden per-character **Debug → Check delay (ms)** field for normal scans. It defaults to 1,200 ms and remembers its value and visibility.
+- Fixed blank purchase percentage, stack threshold, and Min Qty fields when opening Sniper settings.
+- Replace the queued Plant/Post Lure flow with one click to list a single item at the displayed price. Busy clicks are never queued.
+- Prioritize smaller-order rechecks immediately after slippage or 500 ms after a rejected confirmation. Recover from Auction House database errors with at most one replacement search instead of hanging for 12 seconds. Each purchase still requires **BUY**.
+- Log Auction House readiness, deferred frames, and native throttle events while a recheck waits to start.
+- Added offline diagnostics for saved transactions and retry timing, with guidance on identifying buying opportunities from other players’ lures.
+- Added opt-in wallet observations around commodity confirmation and receipts to investigate differences between quotes and balance changes.
+- Refresh displayed commodity offers sooner in Auto Scan when their next search is due, without adding searches or delaying BUY.
+
 ## [0.3.0] - 2026-12-30
 
 - Open Sniper settings directly from the title-bar cog without leaving the Auction House. Once unlocked, the advanced quantity controls stay visible across characters.

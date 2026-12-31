@@ -22,7 +22,17 @@ eq(S.Money(5000, true), "50|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:1:0|t")
 eq(S.Average(5, 2), 3)
 eq(S.Average(4, 3), 1)
 local buy, manual, auto = SniperBuyButton, find("Button", "Manual Scan"), find("Button", "Auto Scan")
-local firstRow = find("CheckButton").parent
+local function watchCheck(index)
+    index = index or 1
+    for _, frame in ipairs(client.frames) do
+        if frame.kind == "CheckButton" and frame.parent.check == frame then
+            index = index - 1
+            if index == 0 then return frame end
+        end
+    end
+    error("Missing watch checkbox")
+end
+local firstRow = watchCheck().parent
 local input = find("EditBox", nil, 1, find("Button", "Add").parent)
 local rows, history = SniperDB.items, SniperDB.history
 local attempts = SniperDB.attempts
@@ -74,7 +84,7 @@ local function add(id, price, limit)
     eq(rows[i].price, nil)
     submit(GetCurrentKeyBoardFocus(), price, "OnTabPressed")
     submit(GetCurrentKeyBoardFocus(), limit or "")
-    find("CheckButton", nil, i):Click()
+    watchCheck(i):Click()
 end
 local function tier(id, qty, price, owned)
     return { itemID = id, quantity = qty, unitPrice = price, numOwnerItems = owned or 0 }
@@ -91,11 +101,11 @@ status("Stopped")
 add(11, "5s", "6")
 add(12, "1g")
 add(13, "25c", "0")
-local function bought(i) return find("CheckButton", nil, i).parent.bought:GetText() end
-local function market(i) return find("CheckButton", nil, i).parent.market:GetText() end
+local function bought(i) return watchCheck(i).parent.bought:GetText() end
+local function market(i) return watchCheck(i).parent.market:GetText() end
 local function scanning(index)
     for i = 1, 5 do
-        local cell = find("CheckButton", nil, i).parent
+        local cell = watchCheck(i).parent
         eq(cell.scanning:IsShown(), i == index)
     end
 end
@@ -111,14 +121,14 @@ client.items[12] = {
     { itemKey = key, auctionID = 10, minBid = 4 },
 }
 client.commodities[11] = { tier(11, 4, 400, 1), tier(11, 2, 450) }
-local second = find("CheckButton", nil, 2).parent
+local second = watchCheck(2).parent
 second:Click(); scanning(); eq(second:GetHighlightTexture(), nil)
 manual:Click(); status("Watching"); scanning(1)
 second:Click(); scanning(1)
 do
     local band = second.parent.selection
     eq(band:IsShown(), true); eq(band.points.TOPLEFT.relative, second)
-    local paused = find("CheckButton", nil, 3)
+    local paused = watchCheck(3)
     paused:Click(); paused:Click()
     eq(band.points.TOPLEFT.relative, second); scanning(1)
 end
@@ -184,7 +194,7 @@ eq(attempts[2].events[1].a, 8); eq(attempts[2].events[2].a, 9)
 eq(bought(2), "1 @ 1g")
 status("Stopped"); wait(8); eq(#client.sent, 2)
 eq(found:GetText(), "")
-find("CheckButton", nil, 2):Click()
+watchCheck(2):Click()
 local function nextOffer()
     wait(1.21); eq(client.sent[#client.sent], 11)
     event("COMMODITY_SEARCH_RESULTS_UPDATED", 11); status("Match Found")
@@ -244,7 +254,7 @@ local function checkTable(scrolling)
     eq(find("Slider"):IsShown(), scrolling)
     eq(header.points.TOPLEFT.x + header.width, width)
     for i = 1, 5 do
-        local row = find("CheckButton", nil, i).parent
+        local row = watchCheck(i).parent
         eq(row.width, width)
         eq(row.bought.points.TOPLEFT.x + row.bought.width, width)
         eq(row.price.insets[2], 6); eq(row.limit.insets[2], 6)
@@ -302,6 +312,8 @@ eq(#client.confirms, confirmed + 1); eq(#history, 3); eq(rows[1].limit, 4)
 confirmed = #client.confirms
 event("COMMODITY_PURCHASE_FAILED")
 eq(input:IsEnabled(), true); eq(find("Button", "Add"):IsEnabled(), true)
+S.Stop() -- Cancel the queued smaller retry before starting a new manual pass.
+eq(manual:IsEnabled(), true)
 manual:Click(); nextOffer(); buy:Click(); event("AUCTION_HOUSE_CLOSED")
 eq(lastAttempt("cancelled", "auction_closed").stage, "quote")
 event("COMMODITY_PRICE_UPDATED", 413, 1650); eq(#client.confirms, confirmed)
@@ -323,14 +335,23 @@ status("Buying"); eq(#history, 3)
 event("COMMODITY_PURCHASED", 11, 4); status("Stopped"); eq(#history, 4); eq(rows[1].limit, 0)
 eq(lastAttempt("success").events[2].event, "OTHER_QUOTE")
 eq(attempts[#attempts].events[3].a, 99); eq(attempts[#attempts].events[5].a, 11)
+-- Debug logging is opt-in; the existing attempts and receipts are independent.
+local logging = find("Texture", "Enable logging").parent
+local function recent(offset)
+    local log = SniperDB.debugLog
+    return log.entries[(log.next - 2 - (offset or 0)) % 1000 + 1]
+end
+eq(logging.parent, find("Texture", "Debug").parent.parent); eq(logging:GetChecked(), false)
+eq(SniperDB.debugLog, nil); logging:Click(); eq(SniperDB.logging, true)
 -- Above-limit gear still has a market price. A failed refresh must not leave it stale.
-find("CheckButton", nil, 2):Click()
+watchCheck(2):Click()
 client.items[12][2].buyoutAmount = 12000
 auto:Click(); wait(1.21); event("ITEM_SEARCH_RESULTS_UPDATED", key)
 eq(market(2), "1g 20s"); status("Watching")
 wait(1.21); event("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED"); eq(market(2), "")
 auto:Click()
 -- Native errors appear in red without hiding the next actionable offer.
+eq(SniperDB.debugLog, nil) -- no qualifying supply
 client.money = 10000; client.items[12][2].buyoutAmount = 10000
 submit(firstRow.limit, "1")
 manual:Click(); nextOffer(); wait(1.21); event("ITEM_SEARCH_RESULTS_UPDATED", key)
@@ -349,10 +370,14 @@ eq(found.points.TOPLEFT.y - found.height, buy.points.TOPLEFT.y)
 buy:Click(); status("Buying"); event("AUCTION_HOUSE_SHOW_ERROR", 99)
 purchaseError("Auction House purchase failed.")
 eq(lastAttempt("failed", "auction_error").events[1].a, 99)
+eq(recent().reason, "auction_error"); eq(recent().events[1].a, 99)
+eq(recent().calls[1].api, "PlaceBid"); eq(recent().current.auctionID, 9)
+eq(recent(1).kind, "buy"); eq(recent(1).attemptID, recent().attemptID)
+eq(recent(4).kind, "check"); eq(recent(4).calls[1].api, "SendSellSearchQuery")
 manual:Click(); eq(found:GetText(), ""); eq(errorLabel:GetText(), "")
 -- Three eligible rows: highlight before every delay, including auto wraparound.
 S.Stop()
-submit(find("CheckButton", nil, 3).parent.limit, "1")
+submit(watchCheck(3).parent.limit, "1")
 local function threeRows(button, after)
     button:Click()
     for i, id in ipairs({ 11, 12, 13 }) do
@@ -367,11 +392,11 @@ end
 threeRows(manual, nil)
 threeRows(auto, 1)
 -- Disabling a scheduled row skips it immediately, without waiting on it.
-find("CheckButton", nil, 2):Click(); scanning(1)
-find("CheckButton", nil, 1):Click(); scanning(3)
+watchCheck(2):Click(); scanning(1)
+watchCheck(1):Click(); scanning(3)
 auto:Click(); scanning()
 -- The lure controls line up with the scan buttons. Min Qty lives in AddOn settings.
-local lure = find("Button", "Plant Lure")
+local lure = find("Button", "Post Lure")
 local lurePrice = find("EditBox", nil, 1, content)
 local minimum = find("EditBox", nil, 1, find("Texture", "Min Qty").parent)
 local priceLabel, minLabel = find("Texture", "Lure Price"), find("Texture", "Min Qty")
@@ -395,7 +420,7 @@ end
 submit(lurePrice, "1g", "OnEscapePressed"); eq(SniperDB.lurePrice, 450)
 submit(lurePrice, ""); eq(SniperDB.lurePrice, nil); eq(lurePrice:GetText(), "")
 -- Eligible supply across tiers excludes owned items and prices above the cap.
-find("CheckButton", nil, 1):Click(); find("CheckButton", nil, 2):Click()
+watchCheck(1):Click(); watchCheck(2):Click()
 client.commodities[11] = { tier(11, 3, 400, 1), tier(11, 2, 500), tier(11, 9, 501) }
 submit(minimum, "5"); eq(SniperDB.minQty, 5)
 submit(minimum, "2.5"); eq(minimum:GetText(), "5")
@@ -420,77 +445,61 @@ eq(lastAttempt("failed", "below_min_qty").minQty, 4); eq(attempts[#attempts].cur
 S.Stop(); submit(minimum, "")
 submit(firstRow.limit, "1")
 
-local function queueLure()
-    local posts, reads = #client.posts, client.bagReads
-    lure:fire("OnMouseDown"); lure:Click()
-    eq(#client.posts, posts); eq(client.bagReads, reads)
-end
-local function confirmLure()
-    eq(lure:GetText(), "Post Lure"); eq(lure:IsEnabled(), true)
-    eq(buy:IsEnabled(), false)
-    lure:fire("OnMouseDown"); lure:Click()
-    eq(S.scan.readyLure, nil)
-end
 local function plant()
-    queueLure()
-    if S.scan.queuedLure then
-        eq(lure:GetText(), "Lure Queued"); eq(lure:IsEnabled(), false)
-        local sent = #client.sent
-        local posts = #client.posts
-        wait(1.21); eq(#client.sent, sent); eq(#client.posts, posts)
-        if S.scan.readyLure then confirmLure() end
-    end
+    lure:fire("OnMouseDown", "LeftButton"); lure:Click()
 end
 local commodity = { itemID = 11, kind = 2, guid = "stack", hyperlink = "Cloth", isLocked = true }
 local gear = { itemID = 12, kind = 1, guid = "gear", hyperlink = "Hat" }
 client.bag = { { itemID = 11, isBound = true }, commodity, gear }
 manual:Click(); eq(lure:IsEnabled(), true)
-lure:fire("OnEnter"); event("BAG_UPDATE", 2); event("BAG_UPDATE_DELAYED"); event("ITEM_LOCK_CHANGED")
-S.Render(); lure:fire("OnLeave"); eq(client.bagReads, nil)
+eq(lure:GetText(), "Post 1x @ 5s: Item 11")
+event("BAG_UPDATE", 2); event("BAG_UPDATE_DELAYED"); event("ITEM_LOCK_CHANGED")
+S.Render(); eq(client.bagReads, nil)
 -- Even a click that only clears focus or lacks a recorded press explains itself.
 input:SetFocus(); plant(); purchaseError("Text field was active. Nothing posted.")
 eq(GetCurrentKeyBoardFocus(), nil); eq(client.bagReads, nil)
 lure:Click(); purchaseError("Could not verify lure target. Nothing posted.")
-queueLure(); eq(client.bagReads, nil); eq(lure:GetText(), "Lure Queued")
-eq(lastAttempt("pending").stage, "queued"); eq(attempts[#attempts].kind, "lure")
-queueLure(); wait(1.19); eq(client.bagReads, nil); eq(#client.posts, 0)
-wait(0.02); eq(S.scan.queuedLure, nil)
-purchaseError("Item 11 found. Stack is locked."); eq(#client.posts, 0)
+plant(); purchaseError("Item 11 found. Stack is locked."); eq(#client.posts, 0)
 eq(client.bagReads, 5)
 eq(lastAttempt("failed", "item_locked").stage, "prepare")
+eq(recent().kind, "result"); eq(recent().reason, "item_locked"); eq(recent().calls, nil)
+eq(recent(1).kind, "plant"); eq(recent(1).attemptID, recent().attemptID)
 commodity.isLocked = false; event("ITEM_LOCK_CHANGED"); eq(lure:IsEnabled(), true)
 client.deposit = client.money + 1; plant(); eq(#client.posts, 0); client.deposit = 25
 purchaseError("Not enough money for the deposit.")
 eq(lastAttempt("failed", "insufficient_funds").deposit, client.money + 1)
-client.throttled = true; plant(); eq(#client.posts, 0); eq(lure:GetText(), "Lure Queued")
-wait(12); eq(#client.posts, 0); eq(S.scan.queuedLure, nil); client.throttled = false
-purchaseError("Auction House busy.")
-eq(lastAttempt("failed", "queue_timeout").stage, "queued")
+client.throttled = true; wait(0); eq(lure:IsEnabled(), false); plant()
+client.throttled = false; wait(0); eq(lure:IsEnabled(), true); eq(#client.posts, 0)
+-- A press that began while the AH was busy cannot post when it becomes ready.
+client.throttled = true; lure:fire("OnMouseDown"); client.throttled = false; lure:Click()
+purchaseError("Auction House busy."); eq(lastAttempt("failed", "throttled").stage, "prepare")
 lure:fire("OnMouseDown"); commodity.guid = "replacement"; event("BAG_UPDATE", 2)
 lure:Click(); eq(#client.posts, 0); purchaseError("Bags changed. Nothing posted.")
 lure:fire("OnMouseDown"); submit(firstRow.price, "5s 1c"); lure:Click(); eq(#client.posts, 0)
 purchaseError("Lure target changed. Nothing posted.")
-lure:fire("OnEnter"); eq(client.tooltip, "Plant 1x Item 11 @ 5s 1c")
-eq(client.tooltipLines[1]:find("Sells 1 item from your bags at a low price to bait undercutters", 1, true) ~= nil, true)
+lure:fire("OnEnter"); eq(client.tooltip, "Post 1x Item 11 @ 5s 1c")
+eq(client.tooltipLines[1], "One click lists this item from your bags at Max Price.")
+eq(client.tooltipLines[2], "24 hours. Deposit: 25c")
 lure:fire("OnLeave")
 client.silverOnly = true; S.Render(); eq(lure:IsEnabled(), false)
 submit(lurePrice, "6s"); eq(lure:IsEnabled(), true); eq(rows[1].price, 501)
-queueLure(); eq(S.scan.queuedLure.price, 600)
-submit(lurePrice, "4s 1c"); eq(S.scan.queuedLure, nil); eq(lure:IsEnabled(), false)
-eq(lastAttempt("cancelled", "price_changed").price, 600)
+eq(lure:GetText(), "Post 1x @ 6s: Item 11")
+submit(lurePrice, "4s 1c"); eq(lure:IsEnabled(), false)
 client.silverOnly = false; S.Render()
-queueLure(); wait(1.21); wait(0.1); eq(S.scan.readyLure.price, 401)
-submit(lurePrice, "4s"); eq(S.scan.readyLure, nil); eq(#client.posts, 0)
-eq(lastAttempt("cancelled", "price_changed").stage, "ready")
+lure:fire("OnMouseDown"); submit(lurePrice, "4s"); lure:Click(); eq(#client.posts, 0)
+eq(lastAttempt("cancelled", "target_changed").price, 401)
 local beforeLure = #attempts
-purchaseError("Lure price changed. Nothing posted.")
-lure:fire("OnEnter"); eq(client.tooltip, "Plant 1x Item 11 @ 4s"); lure:fire("OnLeave")
+purchaseError("Lure target changed. Nothing posted.")
+lure:fire("OnEnter"); eq(client.tooltip, "Post 1x Item 11 @ 4s"); lure:fire("OnLeave")
 plant(); eq(errorLabel:GetText(), "")
 local posted = client.posts[1]
 eq(posted.kind, "commodity"); eq(posted.item, commodity); eq(posted.price, 400)
 eq(posted.quantity, 1); eq(posted.duration, 2); eq(lure:IsEnabled(), false)
 eq(lure:GetText(), "Posting..."); eq(minimum:IsEnabled(), false); eq(lurePrice:IsEnabled(), false); eq(buy:IsEnabled(), false)
 eq(lastAttempt("pending").stage, "post"); eq(#attempts, beforeLure + 1)
+eq(recent().kind, "post"); eq(recent().attemptID, recent(1).attemptID); eq(recent(1).kind, "plant")
+eq(recent(1).priceSource, "lurePrice"); eq(recent(1).price, 400); eq(recent(1).deposit, nil)
+eq(recent().timeMs - recent(1).timeMs, 0); eq(recent().deposit, 25); eq(recent().bag, 2); eq(recent().slot, 2)
 event("UI_ERROR_MESSAGE", 22, "Context only")
 plant(); eq(#client.posts, 1); event("AUCTION_HOUSE_AUCTION_CREATED", 123)
 eq(client.notice, "Sniper: Planted 1x Item 11 @ 4s."); eq(errorLabel:GetText(), "")
@@ -500,14 +509,19 @@ do
     eq(a.priceSource, "lurePrice"); eq(a.price, 400); eq(a.maxPrice, 501); eq(a.quantity, 1)
     eq(a.duration, 2); eq(a.deposit, 25); eq(a.depositMoney, client.money)
     eq(a.commodity, true); eq(a.bag, 2); eq(a.slot, 2); eq(a.location, nil); eq(a.seller, nil)
-    eq(a.events[1].event, "LURE_READY"); eq(a.events[1].ms, 1210)
+    eq(a.events[1].event, "LURE_READY"); eq(a.events[1].ms, 0)
     eq(a.events[2].event, "POST_CLICK"); eq(a.events[3].event, "POST_SUBMITTED")
     eq(a.events[4].b, "Context only"); eq(a.events[5].event, "AUCTION_HOUSE_AUCTION_CREATED")
+    local result = recent()
+    eq(result.operation, "lure"); eq(result.kind, "result"); eq(result.attemptID, a.id)
+    eq(result.submitted, true); eq(result.auctionID, 123); eq(result.status, "success")
+    eq(result.events[4].b, "Context only"); eq(result.calls[1].api, "PostCommodity")
+    eq(result.quantity, 1); eq(result.duration, 2); eq(result.location, nil); eq(result.seller, nil)
 end
 eq(#history, 4); eq(rows[1].limit, 1); eq(lure:IsEnabled(), true)
 -- Do not post a different item if the scan advances mid-click.
 lure:fire("OnMouseDown"); nextOffer(); scanning(2); lure:Click(); eq(#client.posts, 1)
-purchaseError("Lure target changed. Nothing posted.")
+eq(lastAttempt("failed", "unverified_target").submitted, nil)
 client.bag[4] = { itemID = 12, kind = 1, guid = "other", hyperlink = "Different hat" }
 event("BAG_UPDATE_DELAYED"); eq(lure:IsEnabled(), true); plant(); eq(#client.posts, 1)
 purchaseError("Multiple variants of Item 12 in bags. List manually.")
@@ -518,6 +532,7 @@ eq(posted.quantity, 1); eq(buy:IsEnabled(), false); client.key(); eq(#client.quo
 event("AUCTION_HOUSE_POST_ERROR"); eq(lure:IsEnabled(), true); eq(buy:IsEnabled(), true)
 purchaseError("Could not post lure.")
 eq(lastAttempt("failed", "post_error").commodity, false); eq(attempts[#attempts].itemID, 12)
+eq(recent().reason, "post_error"); eq(recent().commodity, false); eq(recent().calls[1].api, "PostItem")
 local matchText = found:GetText()
 local resumed = #client.sent
 wait(2); eq(errorLabel.alpha, 1); eq(#client.sent, resumed + 1); eq(client.sent[#client.sent], 12)
@@ -525,21 +540,22 @@ wait(1); eq(errorLabel.alpha, 0.5)
 wait(1); eq(errorLabel:GetText(), ""); eq(found:GetText(), matchText)
 -- Clear the shared override to use the highlighted row's own Max Price again.
 submit(lurePrice, ""); eq(SniperDB.lurePrice, nil); eq(rows[2].price, 10000)
--- A completed search changes the highlight but not the already queued item.
-queueLure(); wait(1.21); eq(#client.posts, 2)
-event("ITEM_SEARCH_RESULTS_UPDATED", key); scanning(3)
-client.warning = true; wait(1.21); eq(#client.posts, 2)
-eq(found:GetText():find("Ready: 1x Item 12 @ " .. S.Money(10000, true), 1, true) ~= nil, true)
-eq(found:GetText():find("right-click to cancel", 1, true) ~= nil, true)
+-- A busy click during a search cannot be deferred onto the next row.
+eq(lure:IsEnabled(), false); plant(); event("ITEM_SEARCH_RESULTS_UPDATED", key); scanning(3)
+eq(#client.posts, 2)
+S.Stop(); manual:Click(); nextOffer(); scanning(2)
+client.warning = true
 lure:fire("OnEnter"); eq(client.tooltip, "Post 1x Item 12 @ 1g"); lure:fire("OnLeave")
-confirmLure(); eq(#client.posts, 3)
-eq(client.posts[3].item, gear); eq(#client.sent, resumed + 1)
+plant(); eq(#client.posts, 3)
+eq(client.posts[3].item, gear); eq(#client.sent, resumed + 2)
 -- Native warnings wait for a real confirmation; cancellation releases the sale lock.
 local seller = AuctionHouseFrame.ItemSellFrame
 eq(seller.pendingPost[5], 10000); eq(lure:IsEnabled(), false)
 client.warning = false; wait(0); eq(seller.pendingPost, nil); eq(lure:IsEnabled(), true)
 purchaseError("Lure cancelled.")
 eq(lastAttempt("cancelled", "warning_cancelled").events[4].event, "POST_WARNING")
+eq(recent().reason, "warning_cancelled"); eq(recent().events[4].event, "POST_WARNING")
+eq(recent().priceSource, "maxPrice"); eq(recent().price, 10000)
 eq(attempts[#attempts].priceSource, "maxPrice"); eq(attempts[#attempts].price, 10000)
 S.Stop(); manual:Click(); nextOffer(); scanning(2)
 client.warning = true; plant(); client.bag[3] = nil; wait(0)
@@ -551,10 +567,12 @@ client.bag[3] = gear; event("BAG_UPDATE_DELAYED")
 plant(); wait(13); eq(S.scan.post, nil); eq(#client.posts, 5)
 purchaseError("No posting receipt. Check your auctions.")
 eq(lastAttempt("unknown", "receipt_timeout").submitted, true)
+eq(recent().status, "unknown"); eq(recent().calls[1].durationMs, 13000)
 -- A receipt can arrive synchronously inside the posting call.
 client.postEvent = "AUCTION_HOUSE_AUCTION_CREATED"; plant(); client.postEvent = nil
 eq(S.scan.post, nil); eq(#client.posts, 6); eq(#history, 4); eq(errorLabel:GetText(), "")
 eq(lastAttempt("success").auctionID, 123); eq(attempts[#attempts].kind, "lure")
+eq(recent().auctionID, 123); eq(recent().calls[1].dispatchMs, 0); eq(recent().calls[1].durationMs, 0)
 S.Stop(); eq(lure:IsEnabled(), false)
 -- 200 Mageweave Cloth in ten full stacks. No loose unit or manual split required.
 SniperDB.items = { { id = 4338, name = "Mageweave Cloth", enabled = true, price = 2200 } }
@@ -568,7 +586,7 @@ manual:Click(); eq(lure:IsEnabled(), true)
 client.coldContainer = true; event("BAG_UPDATE_DELAYED"); eq(lure:IsEnabled(), true)
 client.bag[1].isLocked = true; client.bag[2].isBound = true; client.bag[3].invalid = true
 client.bag[4].guid = nil; event("BAG_UPDATE_DELAYED")
-lure:fire("OnEnter"); eq(client.tooltip, "Plant 1x Mageweave Cloth @ 22s")
+lure:fire("OnEnter"); eq(client.tooltip, "Post 1x Mageweave Cloth @ 22s")
 plant(); eq(#client.posts, 7); eq(client.posts[7].item, client.bag[5])
 eq(client.posts[7].quantity, 1); eq(client.posts[7].price, 2200); eq(client.posts[7].kind, "commodity")
 event("AUCTION_HOUSE_AUCTION_CREATED", 124)
@@ -633,11 +651,34 @@ local function preview(qty, price)
     cloth(qty, price); manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
     status("Match Found")
 end
+-- Include positive supply rejected by Min Qty, not owner-only or over-limit supply.
+do
+    local previous = recent()
+    S.SetMinimum(4)
+    client.commodities[4338] = { tier(4338, 2, 400, 2), tier(4338, 8, 501) }
+    manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
+    eq(recent(), previous)
+    client.commodities[4338][3] = tier(4338, 4, 500, 1)
+    local send = C_AuctionHouse.SendSearchQuery
+    C_AuctionHouse.SendSearchQuery = function(...)
+        client.now = client.now + 0.003
+        return send(...)
+    end
+    manual:Click(); wait(1.21); wait(0.070); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
+    C_AuctionHouse.SendSearchQuery = send
+    local check = recent()
+    eq(check.kind, "check"); eq(check.reason, "below_min_qty"); eq(check.order.available, 3)
+    eq(check.minQty, 4); eq(check.maxPrice, 500); eq(check.market, 500); eq(check.order.row, nil)
+    eq(check.calls[1].api, "SendSearchQuery"); eq(check.calls[1].dispatchMs, 3); eq(check.calls[1].durationMs, 73)
+    eq(check.timeMs - check.calls[1].timeMs, 73); eq(check.timeMs % 1, 0)
+    S.SetMinimum(nil)
+end
 -- Diagnostics must not turn a failed or unacknowledged submission into a receipt.
 do
     local start, receipts = #attempts, #history
     preview(3, 400); cloth(0, 400); buy:Click()
     eq(lastAttempt("failed", "no_supply").stage, "click")
+    eq(recent().reason, "no_supply"); eq(recent().calls, nil); eq(recent(1).preview.quantity, 3)
     preview(3, 400); buy:Click(); wait(0.125); event("COMMODITY_PRICE_UPDATED", 420, 1260)
     cloth(1, 700); wait(0.05); event("UI_ERROR_MESSAGE", 22, "Auction not found")
     event("COMMODITY_PURCHASE_FAILED")
@@ -646,14 +687,25 @@ do
     eq(failed.events[3].event, "COMMODITY_PURCHASE_FAILED"); eq(failed.elapsedMs, 175)
     eq(failed.current.total, 1200); eq(failed.quote.total, 1260)
     eq(failed.failureCache.market, 700); eq(failed.failureCache.order.available, 0)
+    local result = recent()
+    eq(result.kind, "result"); eq(result.reason, "purchase_failed"); eq(result.attemptID, failed.id)
+    eq(result.events[2].b, "Auction not found"); eq(result.failureCache.market, 700)
+    eq(result.calls[1].api, "StartCommoditiesPurchase"); eq(result.calls[1].durationMs, 125)
+    eq(result.calls[2].api, "ConfirmCommoditiesPurchase"); eq(result.calls[2].durationMs, 50)
+    eq(recent(1).kind, "settlement"); eq(recent(1).attemptID, failed.id)
+    eq(result.timeMs - recent(2).timeMs, 175); eq(result.quoteDelta, 60)
+    eq(S.scan.recheck.attemptID, failed.id)
+    S.Stop() -- Start the receipt-timeout case independently of the queued retry.
     preview(3, 400); buy:Click(); event("COMMODITY_PRICE_UPDATED", 400, 1200)
     event("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED"); wait(13)
     eq(lastAttempt("unknown", "receipt_timeout").stage, "confirm")
+    eq(recent().status, "unknown"); eq(recent().calls[2].durationMs, 13000)
     event("COMMODITY_PURCHASED", 4338, 3); eq(#attempts, start + 3)
     local ah = C_AuctionHouse
     local request, confirm = ah.StartCommoditiesPurchase, ah.ConfirmCommoditiesPurchase
     ah.StartCommoditiesPurchase = function() error("request rejected", 0) end
     preview(3, 400); buy:Click(); eq(lastAttempt("failed", "start_error").apiError, "request rejected")
+    eq(recent().apiError, "request rejected"); eq(recent().calls[1].response, "start_error")
     ah.StartCommoditiesPurchase = request
     ah.ConfirmCommoditiesPurchase = function() error("confirmation rejected", 0) end
     preview(3, 400); buy:Click(); event("COMMODITY_PRICE_UPDATED", 400, 1200)
@@ -675,6 +727,9 @@ do
     eq(a.preview.quantity, 4); eq(a.preview.total, 1600); eq(a.current.quantity, 2)
     eq(a.current.total, 940); eq(a.current.levels[1].unitPrice, 470); eq(a.quote.total, 1000)
     eq(a.maxQty, 5); eq(a.current.row, nil); eq(a.preview.key, nil)
+    eq(recent().status, "success"); eq(recent().quoteDelta, 60); eq(recent().quote.total, 1000)
+    eq(recent(1).kind, "settlement"); eq(recent(1).status, "success")
+    eq(recent(2).preview.quantity, 4); eq(recent().current.quantity, 2)
 end
 preview(1, 450); cloth(20, 420); client.key()
 eq(client.quotes[#client.quotes][2], 3)
@@ -687,6 +742,8 @@ local before = #client.confirms
 preview(3, 400); buy:Click(); event("COMMODITY_PRICE_UPDATED", 500, 1501)
 purchaseError("Slippage! New price 5s 1c exceeds 5s")
 eq(lastAttempt("failed", "slippage").quote.total, 1501); eq(attempts[#attempts].quote.unitPrice, 500)
+eq(recent().reason, "slippage"); eq(recent().quoteDelta, 301); eq(recent().maxTotal, 1500)
+eq(recent().calls[2].api, "CancelCommoditiesPurchase")
 eq(buy:IsEnabled(), false); eq(auto:GetText(), "Stop"); auto:Click(); status("Stopped")
 preview(3, 400); buy:Click(); event("COMMODITY_PRICE_UPDATED", 501, 1500)
 purchaseError("Slippage! New price 5s 1c exceeds 5s")
@@ -705,13 +762,15 @@ eq(lastAttempt("failed", "above_max_price").market, 501); eq(attempts[#attempts]
 do
     watch.limit, client.money = 100, 100000
     local receipts, cancels = #history, client.cancels
-    preview(100, 400); buy:Click(); event("COMMODITY_PRICE_UPDATED", 600, 60000)
+    preview(100, 400); buy:Click()
+    local sentBeforeSlip = #client.sent
+    event("COMMODITY_PRICE_UPDATED", 600, 60000)
     eq(client.cancels, cancels + 1); eq(watch.limit, 100); eq(#history, receipts)
     eq(S.ActiveRow(), watch); eq(buy:IsEnabled(), false); eq(buy:GetText(), "BUY")
     eq(found:GetText():find("Rechecking.+Mageweave Cloth") ~= nil, true)
-    local n = #client.sent
-    client.key(); buy:Click(); wait(1.19); eq(#client.sent, n)
-    wait(0.02); eq(client.sent[n + 1], 4338)
+    eq(#client.sent, sentBeforeSlip + 1); eq(client.sent[#client.sent], 4338)
+    eq(S.scan.query.started, client.now)
+    client.key(); buy:Click(); wait(0.05); eq(#client.sent, sentBeforeSlip + 1)
     client.commodities[4338] = { tier(4338, 10, 400), tier(4338, 10, 450), tier(4338, 80, 700) }
     event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
     eq(#client.quotes, prior + 1); eq(#client.confirms, before); eq(S.scan.match.quantity, 20)
@@ -724,6 +783,13 @@ do
     eq(history[#history].total, 8000); status("Stopped")
     eq(lastAttempt("success").retryOf, #attempts - 1); eq(attempts[#attempts].current.retryCap, 20)
     eq(attempts[#attempts - 1].recheck.order.available, 20)
+    eq(recent().retryOf, #attempts - 1); eq(recent(3).kind, "recheck")
+    eq(recent(3).reason, "supply_decreased"); eq(recent(3).failedQty, 100); eq(recent(3).order.retryCap, 20)
+    eq(recent(3).calls[1].timeMs, recent(4).timeMs); eq(recent(3).calls[1].durationMs, 50)
+    local dispatch = recent(3).dispatch
+    eq(dispatch.trigger, "slippage"); eq(dispatch.firstCheckReady, true)
+    eq(dispatch.addonWaitMs, 0); eq(dispatch.ahUnavailableMs, 0); eq(dispatch.deferredFrames, 0)
+    eq(dispatch.firstCheckTimeMs, recent(3).calls[1].timeMs)
     local function slip()
         buy:Click()
         event("COMMODITY_PRICE_UPDATED", 600, S.scan.pending.order.quantity * 600)
@@ -732,16 +798,59 @@ do
         wait(1.21); eq(S.scan.query.row, watch); cloth(qty, 400)
         event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
     end
+    -- Measure cancellation work and the ~500 ms AH wait separately. Native
+    -- signals are bounded observations, not permission to dispatch.
+    local systemReady, searchReady = "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "AUCTION_HOUSE_THROTTLED_SPECIFIC_SEARCH_READY"
+    local cancel = C_AuctionHouse.CancelCommoditiesPurchase
+    C_AuctionHouse.CancelCommoditiesPurchase = function()
+        cancel()
+        client.now = client.now + 0.005
+        event(systemReady)
+    end
+    preview(10, 400); client.throttled = true
+    local sent = #client.sent
+    slip(); C_AuctionHouse.CancelCommoditiesPurchase = cancel
+    wait(0.2); wait(0.29); eq(#client.sent, sent); eq(S.scan.query, nil)
+    client.now = client.now + 0.003
+    event(searchReady); eq(#client.sent, sent) -- still throttled
+    client.throttled = false
+    for _ = 1, 8 do event(systemReady) end
+    eq(#client.sent, sent) -- don't dispatch on the native event itself
+    wait(0.01); eq(#client.sent, sent + 1)
+    event(systemReady) -- outside the pre-dispatch observation window
+    wait(0.03); eq(#client.sent, sent + 1); event("COMMODITY_SEARCH_RESULTS_UPDATED", watch.id)
+    dispatch = recent().dispatch
+    eq(dispatch.firstCheckReady, false); eq(dispatch.addonWaitMs, 5); eq(dispatch.ahUnavailableMs, 503)
+    eq(dispatch.deferredFrames, 2); eq(dispatch.queuedTimeMs, dispatch.firstCheckTimeMs)
+    eq(dispatch.readyTimeMs, recent().calls[1].timeMs); eq(dispatch.endTimeMs, dispatch.readyTimeMs)
+    eq(recent().calls[1].timeMs - recent(1).timeMs, 503)
+    eq(dispatch.throttleReadyEventSupport[systemReady], true); eq(dispatch.throttleReadyEventSupport[searchReady], true)
+    local signals = dispatch.throttleReadyEvents
+    eq(dispatch.throttleReadyEventCount, 10); eq(#signals, 8)
+    eq(signals[1].event, systemReady); eq(signals[1].timeMs - dispatch.triggerTimeMs, 5)
+    eq(signals[2].event, searchReady); eq(signals[2].timeMs - dispatch.triggerTimeMs, 498)
+    S.Stop()
+    -- An expiry before the first send still has a closed wait window, but no ready poll or search call.
+    preview(10, 400); client.throttled = true; slip(); wait(0.02); wait(12)
+    client.throttled = false
+    eq(recent().reason, "throttle_timeout"); eq(recent().calls, nil)
+    dispatch = recent().dispatch
+    eq(dispatch.firstCheckReady, false); eq(dispatch.readyTimeMs, nil)
+    eq(dispatch.ahUnavailableMs, 12020); eq(dispatch.deferredFrames, 1)
+    status("Stopped")
     -- Rebuild the reduced total from the cheapest tiers, not the rejected average.
-    preview(10, 400); slip(); wait(1.21)
+    preview(10, 400); slip()
     client.commodities[4338] = { tier(4338, 8, 480), tier(4338, 2, 300) }
     event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
     eq(S.scan.match.total, 2040); eq(S.scan.match.levels[2].quantity, 3)
+    eq(recent().reason, "retry_reduced"); eq(recent().retryOf, #attempts)
+    eq(recent().order.reducedFrom, 10); eq(recent().order.quantity, 5); eq(recent().order.total, 2040)
     cloth(3, 450); buy:Click(); eq(client.quotes[#client.quotes][2], 3)
     eq(S.scan.pending.order.total, 1350); event("COMMODITY_PRICE_UNAVAILABLE"); status("Stopped")
     -- Listings can lag behind the quote. Repeated retries strictly decrease,
     -- even if an automatic pass or a click sees more supply than before.
     watch.limit = nil; S.Start(true); refresh(9); slip()
+    eq(S.scan.query.row, watch); eq(S.scan.query.started, client.now)
     status("Watching"); refresh(10); status("Match Found")
     eq(S.scan.match.quantity, 4); eq(S.scan.match.total, 1600)
     eq(found:GetText():find("reduced from 9") ~= nil, true)
@@ -753,15 +862,21 @@ do
     S.SetMinimum(5); preview(9, 400); slip(); refresh(10); eq(S.scan.match.quantity, 5)
     slip(); eq(S.scan.recheck, nil); status("Stopped")
     preview(10, 400); slip(); refresh(4); status("Stopped"); purchaseError("Supply below Min Qty.")
+    eq(recent().kind, "recheck"); eq(recent().reason, "below_min_qty"); eq(recent().order.available, 4)
     S.SetMinimum(nil); preview(10, 400); slip(); refresh(0); status("Stopped")
     purchaseError("No qualifying supply left.")
+    eq(recent().kind, "recheck"); eq(recent().reason, "no_supply")
     preview(10, 400); slip(); refresh(5); S.SetMinimum(6); status("Stopped"); S.SetMinimum(nil)
-    preview(10, 400); slip(); wait(1.21); wait(12); status("Stopped")
+    preview(10, 400); slip()
+    event("AUCTION_HOUSE_SHOW_ERROR", 99); wait(12); status("Stopped")
     purchaseError("Search timed out for Mageweave Cloth.")
-    preview(10, 400); slip(); wait(1.21); event("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
+    eq(recent().reason, "search_timeout"); eq(recent().calls[1].durationMs, 12000)
+    eq(recent().events[1].event, "AUCTION_HOUSE_SHOW_ERROR"); eq(recent().events[1].a, 99)
+    preview(10, 400); slip(); event("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
     status("Stopped"); purchaseError("Recheck interrupted.")
+    eq(recent().reason, "message_dropped"); eq(recent().calls[1].response, "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED")
     -- Ignore stale quotes and unrelated results; wait for all eligible tiers.
-    preview(10, 400); slip(); wait(1.21)
+    preview(10, 400); slip()
     event("COMMODITY_PRICE_UPDATED", 400, 4000); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
     event("ITEM_SEARCH_RESULTS_UPDATED", C_AuctionHouse.MakeItemKey(4338))
     eq(buy:IsEnabled(), false); eq(S.scan.query.waiting, true)
@@ -772,24 +887,44 @@ do
     client.commodities[4338][3] = tier(4338, 10, 550)
     event("COMMODITY_SEARCH_RESULTS_ADDED", 4338); client.partial = false
     eq(S.scan.match.quantity, 6); eq(S.scan.match.total, 2550); eq(S.scan.match.available, 6)
+    eq(recent().calls[2].api, "RequestMoreCommoditySearchResults")
+    eq(recent().calls[2].response, "COMMODITY_SEARCH_RESULTS_ADDED")
+    eq(recent().calls[1].durationMs, 0); eq(recent().calls[2].durationMs, 0)
     client.money = 2000; buy:Click(); purchaseError("Not enough money.")
     client.money = 100000; cloth(10, 400); buy:Click(); eq(client.quotes[#client.quotes][2], 6)
     event("COMMODITY_PRICE_UNAVAILABLE"); status("Stopped")
     preview(10, 400); slip(); S.Changed(watch); status("Stopped")
-    preview(10, 400); slip(); wait(1.21); C_AuctionHouse.StartCommoditiesPurchase(88, 1)
+    eq(recent().kind, "recheck"); eq(recent().reason, "watch_changed")
+    preview(10, 400); slip(); C_AuctionHouse.StartCommoditiesPurchase(88, 1)
     event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); status("Stopped")
+    -- A press cannot carry through a purchase or take its immediate recheck slot.
+    S.Start(true); refresh(10); lure:fire("OnMouseDown"); slip(); eq(S.scan.query.row, watch)
+    eq(lure:IsEnabled(), false); lure:Click(); eq(S.scan.post, nil)
+    event("COMMODITY_SEARCH_RESULTS_UPDATED", watch.id); wait(1.19)
+    eq(S.scan.post, nil); S.Stop()
     -- Hold queued matches behind the retry while another row finishes a page.
     local other = { id = 11, icon = 1, name = "Other", enabled = true, price = 500 }
     SniperDB.items[2] = other
     preview(10, 400); wait(1.21); eq(S.scan.query.row, other); slip()
     client.commodities[11] = { tier(11, 2, 400) }
     event("COMMODITY_SEARCH_RESULTS_UPDATED", 11); eq(S.scan.offers[1].row, other)
+    eq(S.scan.query.row, watch); eq(S.scan.query.started, client.now)
     status("Watching"); eq(S.scan.match, nil); client.key(); eq(S.scan.pending, nil)
     refresh(8); eq(S.scan.match.row, watch); eq(S.scan.match.quantity, 8)
     eq(S.scan.offers[2].row, other); slip(); refresh(0); eq(S.scan.match.row, other)
+    -- Do not reset another row's page timer or wait an extra slot after its last page.
+    preview(10, 400); wait(1.21); client.partial, client.more = true, nil
+    event("COMMODITY_SEARCH_RESULTS_UPDATED", other.id); wait(0.8); slip()
+    wait(0.39); eq(client.more, nil); wait(0.02); eq(client.more, other.id)
+    eq(S.scan.query.row, other); client.partial = false
+    event("COMMODITY_SEARCH_RESULTS_ADDED", other.id)
+    eq(S.scan.query.row, watch); eq(S.scan.query.started, client.now); S.Stop()
     -- A queued retry cancelled by an edit must not disturb a different query.
-    preview(10, 400); wait(1.21); slip(); watch.enabled = false; S.Changed(watch)
+    preview(10, 400); wait(1.21); slip(); wait(0.1); watch.enabled = false; S.Changed(watch)
     eq(S.scan.recheck, nil); eq(S.scan.query.row, other)
+    dispatch = recent().dispatch
+    eq(dispatch.firstCheckTimeMs, nil); eq(dispatch.ahUnavailableMs, 0)
+    eq(dispatch.addonWaitMs, 100); eq(dispatch.deferredFrames, 1)
     event("COMMODITY_SEARCH_RESULTS_UPDATED", 11); eq(S.scan.match.row, other)
     eq(S.scan.pass, nil); watch.enabled = true
     eq(#client.confirms, before + 1); eq(#history, receipts + 1)
@@ -830,61 +965,57 @@ eq(errorLabel:GetText(), ""); eq(S.scan.match.quantity, 3)
 client.bag = { { itemID = 4338, kind = 2, guid = "cloth", hyperlink = "Mageweave Cloth" } }
 plant(); event("AUCTION_HOUSE_SHOW_ERROR", 42); purchaseError("Item not found.")
 eq(lastAttempt("failed", "post_error").events[4].a, 42); eq(attempts[#attempts].message, "Item not found.")
+eq(recent().events[4].a, 42); eq(recent().message, "Item not found.")
 plant(); event("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED"); purchaseError("Posting interrupted. Check your auctions.")
 eq(lastAttempt("unknown", "message_dropped").stage, "post")
 do
     local post = C_AuctionHouse.PostCommodity
     C_AuctionHouse.PostCommodity = function() error("listing rejected", 0) end
     plant(); eq(lastAttempt("failed", "post_api_error").apiError, "listing rejected")
+    eq(recent().apiError, "listing rejected"); eq(recent().submitted, false)
+    eq(recent().calls[1].response, "post_api_error")
     C_AuctionHouse.PostCommodity = post
 end
--- Stopping or editing a queued price cannot result in a delayed or repriced sale.
+-- Only a fresh left click on the displayed sale can submit. No action is queued.
 local count = #client.posts
--- A queued click cannot leak into confirmation; the paused slot cannot buy or scan.
-local beforePause, beforeQuotes = #client.sent, #client.quotes
-queueLure(); lure:fire("OnMouseDown"); wait(1.21); lure:Click()
-eq(lure:GetText(), "Post Lure"); eq(#client.posts, count)
-client.key(); wait(4); eq(#client.quotes, beforeQuotes); eq(#client.sent, beforePause)
-lure:fire("OnMouseDown"); lure:Click("RightButton")
-eq(S.scan.readyLure, nil); eq(lure:GetText(), "Plant Lure"); eq(#client.posts, count)
-eq(lastAttempt("cancelled", "right_click").stage, "ready")
-eq(buy:IsEnabled(), true); wait(1.19); eq(#client.sent, beforePause)
-queueLure(); wait(0.02); eq(lure:GetText(), "Post Lure")
-client.bag[1].guid = "other"; confirmLure(); eq(#client.posts, count)
-purchaseError("Bag item changed. Nothing posted.")
-queueLure(); wait(1.21); client.throttled = true; confirmLure(); client.throttled = false
+lure:fire("OnMouseDown", "RightButton"); lure:Click("RightButton"); eq(#client.posts, count)
+lure:fire("OnMouseDown"); client.bag[1].guid = "other"; lure:Click()
+purchaseError("Bag item changed. Nothing posted."); eq(#client.posts, count)
+lure:fire("OnMouseDown"); client.throttled = true; lure:Click(); client.throttled = false; wait(0)
 purchaseError("Auction House busy."); eq(#client.posts, count)
-queueLure(); wait(1.21); watch.price = 501; confirmLure()
+lure:fire("OnMouseDown"); watch.price = 501; lure:Click()
 purchaseError("Lure target changed. Nothing posted."); eq(#client.posts, count)
 watch.price = 500; S.Changed(watch)
-queueLure(); wait(1.21); lure:fire("OnMouseDown"); wait(30); lure:Click()
-eq(S.scan.queuedLure, nil); eq(S.scan.readyLure, nil); eq(#client.posts, count)
-purchaseError("Lure expired. Nothing posted.")
-eq(lastAttempt("cancelled", "expired").stage, "ready")
-queueLure(); auto:Click(); wait(2); eq(S.scan.queuedLure, nil); eq(#client.posts, count)
-eq(lastAttempt("cancelled", "stopped").stage, "queued")
-manual:Click(); queueLure(); watch.price = 501; S.Changed(watch); wait(1.21)
-purchaseError("Lure target changed. Nothing posted."); eq(#client.posts, count)
-watch.price = 500; S.Changed(watch)
--- A click on the last in-flight manual query still gets exactly one slot.
-wait(1.21); queueLure(); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); eq(S.scan.pass, nil)
+lure:fire("OnMouseDown"); client.deposit = 26; lure:Click(); client.deposit = 25
+purchaseError("Duration or deposit changed. Nothing posted."); eq(#client.posts, count)
+-- Even a change between seeing the tooltip and pressing must not change the terms.
+lure:fire("OnEnter"); client.duration = "3"; plant(); client.duration = nil; lure:fire("OnLeave")
+eq(lastAttempt("cancelled", "terms_changed").duration, 3); eq(#client.posts, count)
+client.deposit = nil; plant(); client.deposit = 25
+eq(lastAttempt("failed", "deposit_unavailable").submitted, nil); eq(#client.posts, count)
+lure:fire("OnMouseDown"); AuctionHouseFrame.ItemSellFrame.pendingPost = {}; lure:Click()
+eq(lastAttempt("failed", "transaction_busy").submitted, nil); eq(#client.posts, count)
+AuctionHouseFrame.ItemSellFrame.pendingPost = nil; wait(0)
+lure:fire("OnMouseDown"); auto:Click(); wait(2); lure:Click(); eq(#client.posts, count)
+-- No deferred post on the last in-flight manual query, even after throttle clears.
+manual:Click(); wait(1.21); eq(lure:IsEnabled(), false); plant()
+event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); eq(S.scan.pass, nil)
 local searches = #client.sent
-client.throttled = true; wait(1.21); eq(#client.posts, count)
-client.throttled = false; wait(0); eq(#client.posts, count); confirmLure()
-eq(#client.posts, count + 1); eq(client.posts[#client.posts].price, 500)
-event("AUCTION_HOUSE_AUCTION_CREATED", 126); wait(2); eq(#client.posts, count + 1); eq(#client.sent, searches)
--- Posting instead of pagination must not lose the pending page or time it out.
+client.throttled = true; wait(1.21); client.throttled = false; wait(0)
+eq(#client.posts, count); eq(#client.sent, searches)
+-- While the post awaits its own receipt, no fresh query may start.
+manual:Click(); plant(); eq(#client.posts, count + 1); eq(client.posts[#client.posts].price, 500)
+wait(2); eq(#client.sent, searches); event("AUCTION_HOUSE_AUCTION_CREATED", 126)
+wait(0); eq(#client.sent, searches + 1); eq(#client.posts, count + 1)
+-- Lures stay disabled between pages; search progress continues uninterrupted.
 client.partial, client.more = true, nil
-manual:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
-plant(); eq(client.more, nil); eq(#client.posts, count + 2)
-wait(11); event("AUCTION_HOUSE_AUCTION_CREATED", 127); wait(0)
-eq(client.more, 4338); eq(#client.posts, count + 2)
+event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); plant(); eq(lure:IsEnabled(), false)
+wait(1.21); eq(client.more, 4338); eq(#client.posts, count + 1)
 client.partial = false; event("COMMODITY_SEARCH_RESULTS_ADDED", 4338)
-auto:Click(); queueLure(); wait(1.21); eq(lure:GetText(), "Post Lure")
-auto:Click(); eq(S.scan.readyLure, nil); eq(#client.posts, count + 2)
-auto:Click(); queueLure(); wait(1.21); event("AUCTION_HOUSE_CLOSED")
-eq(S.scan.readyLure, nil); eq(#client.posts, count + 2)
-eq(lastAttempt("cancelled", "auction_closed").stage, "ready")
+auto:Click(); plant(); eq(#client.posts, count + 2)
+wait(11); event("AUCTION_HOUSE_AUCTION_CREATED", 127)
+eq(recent().calls[1].durationMs, 11000); eq(recent().auctionID, 127)
+lure:fire("OnMouseDown"); event("AUCTION_HOUSE_CLOSED"); lure:Click(); eq(#client.posts, count + 2)
 event("AUCTION_HOUSE_SHOW"); wait(0); auto:Click()
 plant(); event("AUCTION_HOUSE_CLOSED"); event("AUCTION_HOUSE_POST_ERROR")
 eq(client.notice, "Sniper: Could not post lure."); eq(S.scan.post, nil)
@@ -1025,7 +1156,7 @@ local imported = SniperDB.items
 eq(#imported, 2); eq(imported[1].id, 4338); eq(imported[2].id, 2325)
 eq(imported[2].icon, 2525)
 for i, row in ipairs(imported) do
-    eq(row.enabled, true); eq(find("CheckButton", nil, i):GetChecked(), true)
+    eq(row.enabled, true); eq(watchCheck(i):GetChecked(), true)
     eq(not S.Eligible(row), true)
 end
 eq(imported[1].price, nil); eq(imported[1].limit, nil)
@@ -1052,7 +1183,7 @@ for _, unit in ipairs({ 601, 375 }) do
         event("COMMODITY_SEARCH_RESULTS_UPDATED", 2325); wait(0)
         eq(priceLabel(dye):GetText(), caption .. " " .. S.Money(105, true))
         eq(S.scan.match, nil)
-        find("CheckButton", nil, 2):Click() -- Isolate the cloth cache for subsequent passes.
+        watchCheck(2):Click() -- Isolate the cloth cache for subsequent passes.
     end
 end
 eq(#client.sent, sent + 3); sent = #client.sent
@@ -1068,8 +1199,8 @@ wait(1.21); cached[4338] = 414; client.commodities[4338] = {}
 event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); wait(0)
 eq(price:GetText(), caption .. " " .. S.Money(414, true))
 eq(#client.sent, sent + 2); sent = #client.sent
-queueLure(); eq(S.scan.queuedLure.row, imported[1])
-form:Init({ dye }); snipe:Click(); eq(S.scan.queuedLure, nil); eq(S.scan.auto, false)
+lure:fire("OnMouseDown"); form:Init({ dye }); snipe:Click(); lure:Click()
+eq(S.scan.post, nil); eq(S.scan.auto, false)
 client.uncached = nil; event("ITEM_DATA_LOAD_RESULT", 999, true)
 eq(#SniperDB.items, 1); eq(SniperDB.items[1].id, 2325); eq(input:GetText(), "")
 local dyeList = SniperDB.items
@@ -1104,15 +1235,17 @@ local interrupted = { status = "pending", stage = "confirm" }
 attempts[#attempts + 1] = queued
 attempts[#attempts + 1] = interrupted
 S.LoadAttempts(); eq(lastAttempt("unknown", "session_ended"), interrupted)
+eq(recent().status, "unknown"); eq(recent().reason, "session_ended"); eq(recent().stage, "confirm")
 eq(queued.status, "cancelled"); eq(queued.reason, "session_ended"); eq(interrupted.kind, "buy")
 local submitted = { kind = "lure", status = "pending", stage = "post", submitted = true }
 attempts[#attempts + 1] = submitted
 S.LoadAttempts(); eq(lastAttempt("unknown", "session_ended"), submitted)
+eq(recent().operation, "lure"); eq(recent().reason, "session_ended"); eq(recent().submitted, true)
 -- Tooltips explain controls clearly in both enabled and disabled states.
 buy:fire("OnEnter"); eq(client.tooltip, "Buy Current Match"); eq(#client.tooltipLines, 1); buy:fire("OnLeave")
 auto:fire("OnEnter"); eq(client.tooltip, "Auto Scan"); eq(#client.tooltipLines, 1); auto:fire("OnLeave")
 manual:fire("OnEnter"); eq(client.tooltip, "Manual Scan"); eq(#client.tooltipLines, 1); manual:fire("OnLeave")
-lure:fire("OnEnter"); eq(client.tooltip, "Plant Lure")
+lure:fire("OnEnter"); eq(client.tooltip, "Post Lure")
 eq(client.tooltipLines[1], "Sells 1 item from your bags at a low price to bait undercutters.")
 eq(type(client.tooltipLines[2]), "string"); lure:fire("OnLeave")
 lurePrice:fire("OnEnter"); eq(client.tooltip, "Lure Price"); eq(#client.tooltipLines, 1); lurePrice:fire("OnLeave")
@@ -1157,7 +1290,7 @@ do
     fromBuy:Click(); eq(#watches, 1)
     client.uncached = nil; event("ITEM_DATA_LOAD_RESULT", 43, true)
     eq(watches[2].id, 43); eq(watches[2].enabled, true); eq(watches[2].price, nil)
-    eq(GetCurrentKeyBoardFocus(), find("CheckButton", nil, 2).parent.price)
+    eq(GetCurrentKeyBoardFocus(), watchCheck(2).parent.price)
     local item = C_AuctionHouse.MakeItemKey(44)
     AuctionHouseFrame.ItemBuyFrame.itemKey = item
     item.battlePetSpeciesID = 6; fromBuyout:Click(); eq(#watches, 2)
@@ -1171,7 +1304,7 @@ do
     local id = 1234
     local watch = { id = id, name = "Silk", icon = 1, enabled = false }
     S.ReplaceWatches({ watch })
-    local cell = find("CheckButton").parent
+    local cell = watchCheck().parent
     cell.check:Click(); eq(cell.check:GetChecked(), true)
     local before = #client.sent
     manual:Click(); status("Stopped"); wait(2); eq(#client.sent, before)
@@ -1272,6 +1405,7 @@ do
     canvas:Hide(); cog:Click()
     local window = SniperSettingsFrame
     eq(window:IsVisible(), true); eq(window.raised, true); eq(window.toplevel, true)
+    eq(logging.parent.parent, window); eq(logging:GetChecked(), true)
     eq(window:GetFrameStrata(), "DIALOG"); eq(UISpecialFrames[#UISpecialFrames], "SniperSettingsFrame")
     eq(panel.parent, window); eq(dropdown:IsVisible(), true); eq(modes[2].selected(), true)
     local created = #client.frames
@@ -1343,12 +1477,51 @@ do
     eq(SniperDB.aggression.quantity, "Low"); eq(SniperDB.aggression.Low.stacks, 0.25)
     eq(SniperDB.aggression.High.percent, 80); eq(SniperDB.aggression.Medium.percent, 60)
     quantity(5, 2)
-    canvas:Hide(); cog:Click(); eq(panel.parent, window)
+    -- Reparented edit boxes can lose their displayed text while hidden. Both
+    -- entry points must restore the saved values without a dropdown change.
+    submit(minimum, "3"); canvas:Hide()
+    percent:SetText(""); stacks:SetText(""); minimum:SetText("")
+    cog:Click(); eq(panel.parent, window); eq(minimum:GetText(), "3")
     eq(editor:IsVisible(), true); eq(percent:GetText(), "40"); eq(stacks:GetText(), "0.25")
     SniperFrame:Hide(); eq(window:IsShown(), false); eq(panel.parent, canvas)
-    S.Show(); canvas:Show(); eq(dropdown:IsVisible(), true); eq(modes[4].selected(), true)
+    S.Show(); percent:SetText(""); stacks:SetText(""); minimum:SetText("")
+    canvas:Show(); eq(dropdown:IsVisible(), true); eq(modes[4].selected(), true)
+    eq(percent:GetText(), "40"); eq(stacks:GetText(), "0.25"); eq(minimum:GetText(), "3")
+    submit(minimum, "")
+
+    -- The Debug unlock is independent of logging and the quantity editor.
+    local heading = find("Texture", "Debug").parent
+    eq(SniperDB.checkDelayMs, nil); eq(S.CheckDelay(), 1.2)
+    before = #client.frames
+    for i = 1, 4 do heading:Click() end
+    canvas:Hide(); cog:Click()
+    for i = 1, 4 do heading:Click() end
+    eq(#client.frames, before); eq(SniperDB.checkDelayMs, nil)
+    heading:Click()
+    local delay = find("EditBox", nil, 2, panel)
+    eq(delay:IsVisible(), true); eq(delay:GetText(), "1200"); eq(SniperDB.checkDelayMs, 1200)
+    before = #client.frames
+    for i = 1, 5 do heading:Click() end
+    eq(#client.frames, before); eq(logging:GetChecked(), true)
+    submit(delay, "750"); eq(S.CheckDelay(), 0.75)
+    for _, bad in ipairs({ "-1", "2.5", "bad" }) do
+        submit(delay, bad); eq(delay:GetText(), "750"); eq(SniperDB.checkDelayMs, 750)
+    end
+    submit(delay, "999", "OnEscapePressed"); eq(delay:GetText(), "750")
+    submit(delay, "0"); eq(S.CheckDelay(), 0)
+    submit(delay, ""); eq(delay:GetText(), "1200"); eq(SniperDB.checkDelayMs, 1200)
+    delay:SetFocus(); delay:SetText("650"); window:Hide()
+    eq(SniperDB.checkDelayMs, 650); eq(delay:HasFocus(), false)
+    delay:SetText(""); canvas:Show(); eq(delay:GetText(), "650")
+    canvas:Hide(); delay:SetText(""); cog:Click(); eq(delay:GetText(), "650")
+    window:Hide(); canvas:Show()
     -- Rebuilding settings after a reload restores the editor without another five clicks.
     S.RegisterSettings()
+    logging = find("Texture", "Enable logging", 2).parent
+    eq(logging:GetChecked(), true)
+    local restoredDelay = find("EditBox", nil, 2, logging.parent)
+    eq(restoredDelay:IsVisible(), true); eq(restoredDelay:GetText(), "650")
+    eq(S.CheckDelay(), 0.65)
     local restored = find("DropdownButton", nil, 2).options
     local restoredEditor = find("Texture", "stacks match.", 2).parent
     eq(restoredEditor:IsVisible(), true); eq(restoredEditor.parent.parent, client.settings.panel)
@@ -1366,7 +1539,38 @@ do
     local otherEditor = find("Texture", "stacks match.", 3).parent
     eq(otherEditor:IsVisible(), true); eq(find("EditBox", nil, 1, otherEditor):IsEnabled(), false)
     eq(SniperDB.aggression.quantity, "Maximum"); eq(SniperDB.aggression.Low, nil)
+    eq(find("Texture", "Enable logging", 3).parent:GetChecked(), false); eq(SniperDB.debugLog, nil)
+    eq(SniperDB.checkDelayMs, nil); eq(S.CheckDelay(), 1.2)
     SniperDB = saved
 end
 
+-- Real searches overwrite only the oldest slot, even after rebuilding settings.
+do
+    S.Stop()
+    local log = SniperDB.debugLog
+    local row = { id = 4338, name = "Cloth", price = 500, enabled = true, icon = 1 }
+    S.ReplaceWatches({ row })
+    local function check(n)
+        cloth(n, 400); S.Start(false); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", row.id)
+    end
+    local nextSlot = log.next
+    for n = 1, 1001 do check(n) end
+    eq(#log.entries, 1000); eq(log.next, nextSlot % 1000 + 1)
+    eq(recent().order.available, 1001); eq(log.entries[log.next].order.available, 2)
+    local newest = recent()
+    logging:Click(); eq(SniperDB.logging, false)
+    S.Start(false); plant(); eq(S.scan.post ~= nil, true); event("AUCTION_HOUSE_AUCTION_CREATED", 128)
+    check(3); buy:Click(); event("COMMODITY_PRICE_UNAVAILABLE")
+    eq(recent(), newest); eq(#log.entries, 1000)
+end
+
+-- Start each transaction scenario with a clean character and mock Auction House.
+for _, scenario in ipairs({ "rejection-retry", "freshness", "settlement" }) do
+    SniperDB, ProfessionsFrame = nil, nil
+    local unsupportedEvents = scenario == "rejection-retry" and {
+        AUCTION_HOUSE_THROTTLED_SYSTEM_READY = "error", AUCTION_HOUSE_THROTTLED_SPECIFIC_SEARCH_READY = "false",
+    } or nil
+    local fixture, addon = assert(loadfile("tests/client.lua"))(unsupportedEvents)
+    dofile("tests/" .. scenario .. ".lua")(addon, fixture, eq)
+end
 print("Sniper: " .. checks .. " checks passed")

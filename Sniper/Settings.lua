@@ -39,6 +39,7 @@ local function createEditor(panel, dropdown, changed)
         fields.stacks:SetText(tostring(stacks))
         for _, box in pairs(fields) do
             box:SetEnabled(enabled)
+            box:SetCursorPosition(0)
             local color = enabled and 1 or 0.5
             box:SetTextColor(color, color, color)
         end
@@ -84,12 +85,15 @@ end
 
 local minimum
 
-function S.RefreshMinimum()
+function S.RefreshMinimum(force)
     if not minimum then return end
     minimum:SetEnabled(not S.scan.pending and not S.scan.post)
     if not minimum:HasFocus() then
         local text = tostring(SniperDB.minQty or "")
-        if minimum:GetText() ~= text then minimum:SetText(text) end
+        if force or minimum:GetText() ~= text then
+            minimum:SetText(text)
+            minimum:SetCursorPosition(0)
+        end
     end
 end
 
@@ -120,6 +124,53 @@ local function createMinimum(panel)
     S.RefreshMinimum()
 end
 
+local DEFAULT_CHECK_DELAY_MS = 1200
+
+function S.CheckDelay()
+    return (SniperDB.checkDelayMs or DEFAULT_CHECK_DELAY_MS) / 1000
+end
+
+local function createCheckDelay(panel)
+    -- A saved value, even the default, also remembers that the field was revealed.
+    SniperDB.checkDelayMs = S.Quantity(tostring(SniperDB.checkDelayMs or "")) or DEFAULT_CHECK_DELAY_MS
+    local title = "Check delay (ms)"
+    local tip = "Wait between normal Auction House checks in milliseconds. Leave blank to restore " .. DEFAULT_CHECK_DELAY_MS .. " ms."
+    local label = S.Label(panel, title, 218, -314, 130, "LEFT")
+    S.LabelTooltip(panel, label, title, tip)
+    local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    box:SetPoint("TOPLEFT", 354, -310)
+    box:SetSize(100, 24)
+    box:SetAutoFocus(false)
+    local function refresh()
+        box:SetText(tostring(SniperDB.checkDelayMs))
+        box:SetCursorPosition(0)
+    end
+    box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self) refresh(); self:ClearFocus() end)
+    box:SetScript("OnEditFocusLost", function(self)
+        self:HighlightText(0, 0)
+        local value, err = S.Quantity(self:GetText())
+        if err then S.Notify("Check delay must be a non-negative whole number of milliseconds.")
+        else SniperDB.checkDelayMs = value or DEFAULT_CHECK_DELAY_MS end
+        refresh()
+    end)
+    S.Tooltip(box, title, tip)
+    refresh()
+    return box, refresh
+end
+
+local function revealOnFiveClicks(button, unlocked, reveal)
+    if unlocked then return reveal() end
+    button:SetScript("OnClick", function(self)
+        self.clicks = (self.clicks or 0) + 1
+        if self.clicks == 5 then
+            self:SetScript("OnClick", nil)
+            reveal()
+        end
+    end)
+end
+
 -- Keep the AddOns canvas registered in place. Only its controls move to the popup.
 local canvas, panel, window
 local function attach(parent, bounds)
@@ -135,7 +186,7 @@ end
 function S.OpenSettings()
     S.ClearFocus()
     if not window then
-        window = S.CreateWindow("SniperSettingsFrame", "Sniper Settings", 620, 306)
+        window = S.CreateWindow("SniperSettingsFrame", "Sniper Settings", 620, 400)
         window:SetFrameStrata("DIALOG")
         window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
         window:SetScript("OnHide", function()
@@ -147,6 +198,7 @@ function S.OpenSettings()
     if not window:IsShown() then
         attach(window, window.InsetBg)
         window:Show()
+        panel.RefreshFields()
     end
     window:Raise()
 end
@@ -162,7 +214,6 @@ function S.RegisterSettings()
     end
 
     canvas = CreateFrame("Frame")
-    canvas:SetScript("OnShow", S.CloseSettings)
     panel = CreateFrame("Frame", nil, canvas)
     panel:SetAllPoints(canvas)
     S.Label(panel, "Aggression", 16, -16, 300, "LEFT", "GameFontNormalLarge")
@@ -177,9 +228,20 @@ function S.RegisterSettings()
     dropdown:SetWidth(150)
     local summary = S.Label(panel, "", 16, -145, 580, "LEFT", "GameFontHighlightSmall")
     createMinimum(panel)
-    panel:SetScript("OnShow", S.RefreshMinimum)
+    local debugHeading = CreateFrame("Button", nil, panel)
+    debugHeading:SetPoint("TOPLEFT", 16, -282)
+    debugHeading:SetSize(70, 20)
+    S.Label(debugHeading, "Debug", 0, 0, 70, "LEFT", "GameFontNormalLarge")
+    local logging = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    logging:SetPoint("TOPLEFT", 13, -310)
+    logging:SetSize(26, 26)
+    logging:SetChecked(SniperDB.logging == true)
+    S.Label(logging, "Enable logging", 29, -4, 150, "LEFT")
+    S.Label(panel, "Save the last 1,000 matching checks, purchase events, and lure events for this character.",
+        16, -340, 580, "LEFT", "GameFontHighlightSmall")
+    logging:SetScript("OnClick", function(self) SniperDB.logging = not not self:GetChecked() end)
     local refreshEditor, finishEditing
-    local clicks = 0
+    local delay, refreshDelay
     local function refresh()
         local mode, percent, stacks = S.QuantityRule()
         if mode == "Maximum" then
@@ -200,23 +262,30 @@ function S.RegisterSettings()
         local function selected(mode) return settings.quantity == mode end
         for _, mode in ipairs(choices) do menu:CreateRadio(mode, selected, choose, mode) end
     end)
-    if SniperQuantityEditorUnlocked then
+    revealOnFiveClicks(label, SniperQuantityEditorUnlocked, function()
+        SniperQuantityEditorUnlocked = true
         refreshEditor, finishEditing = createEditor(panel, dropdown, refresh)
-    else
-        label:SetScript("OnClick", function()
-            clicks = clicks + 1
-            if clicks ~= 5 then return end
-            SniperQuantityEditorUnlocked = true
-            label:SetScript("OnClick", nil)
-            refreshEditor, finishEditing = createEditor(panel, dropdown, refresh)
-            refreshEditor()
-        end)
-    end
+        refreshEditor()
+    end)
+    revealOnFiveClicks(debugHeading, SniperDB.checkDelayMs ~= nil, function()
+        delay, refreshDelay = createCheckDelay(panel)
+    end)
     function panel.FinishEditing()
         minimum:ClearFocus()
-        clicks = 0
+        label.clicks, debugHeading.clicks = 0, 0
+        if delay then delay:ClearFocus() end
         if finishEditing then finishEditing() end
     end
+    -- Reapply text after the shared controls are visible in their new parent.
+    function panel.RefreshFields()
+        S.RefreshMinimum(true)
+        if refreshDelay then refreshDelay() end
+        refresh()
+    end
+    canvas:SetScript("OnShow", function()
+        S.CloseSettings()
+        panel.RefreshFields()
+    end)
     canvas:SetScript("OnHide", panel.FinishEditing)
     refresh()
     local category = Settings.RegisterCanvasLayoutCategory(canvas, addonName)
