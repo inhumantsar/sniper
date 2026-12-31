@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-31
+
 - Added opt-in **Debug → Enable logging** with a per-character ring of the last 1,000 qualifying checks, purchases, slippage rechecks, and Plant/Post Lure events, including Auction House timings.
 - Added a hidden per-character **Debug → Check delay (ms)** field for normal scans. It defaults to 1,200 ms and remembers its value and visibility.
 - Fixed blank purchase percentage, stack threshold, and Min Qty fields when opening Sniper settings.
