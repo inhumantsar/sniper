@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.3.2] - 2027-01-01
+
 - Open Sniper anywhere with the minimap button or `/sniper`. Click the minimap button again to close it.
 - Queue a lure during searches or throttling, then click to post when ready. The button is disabled when the item is missing from your bags.
 
