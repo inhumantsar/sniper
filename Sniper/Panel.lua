@@ -87,7 +87,7 @@ function S.Render(errorMessage)
     if not panel then return end
     local ready = scan.status == "Match Found" and not scan.post
     local order = scan.pending and scan.pending.order or scan.match
-    local text = ""
+    local text = S.auctionOpen and "" or "Open the Auction House to scan."
     if scan.recheck then
         local row = scan.recheck.row
         text = "|cffffd100Rechecking |T" .. row.icon .. ":18:18:0:0|t " .. row.name .. " for a smaller order...|r"
@@ -111,8 +111,9 @@ function S.Render(errorMessage)
     buy:SetEnabled(ready)
     auto:SetText((scan.auto or scan.recheck) and "Stop" or "Auto Scan")
     glow:SetShown(ready)
-    auto:SetEnabled(not scan.pending and not scan.post)
-    manual:SetEnabled(not scan.pending and not scan.post and not scan.auto and not scan.pass)
+    local canScan = S.auctionOpen == true and not scan.pending and not scan.post
+    auto:SetEnabled(canScan)
+    manual:SetEnabled(canScan and not scan.auto and not scan.pass)
     if buy.hovering then showBuyTip(buy) end
     if auto.hovering then showAutoTip(auto) end
     S.RefreshLure()
@@ -251,10 +252,34 @@ local function create()
     panel:SetScript("OnUpdate", animate)
 end
 
-function S.Show()
-    if not AuctionHouseFrame or not AuctionHouseFrame:IsShown() then return end
-    if not panel then create() end
-    local anchor = AuctionHouseFrame
+function S.CreateLaunchers()
+    SLASH_SNIPER1 = "/sniper"
+    SlashCmdList.SNIPER = function()
+        if panel and panel:IsVisible() then panel:Raise() else S.Show() end
+    end
+
+    local button = CreateFrame("Button", "SniperMinimapButton", Minimap)
+    button:SetSize(32, 32)
+    button:SetFrameStrata("MEDIUM")
+    -- Place the center on the lower-left rim of the minimap.
+    local offset = Minimap:GetWidth() / math.sqrt(8)
+    button:SetPoint("CENTER", Minimap, "CENTER", -offset, -offset)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER", 0, 0)
+    icon:SetTexture("Interface\\Icons\\Ability_Hunter_SniperShot")
+    local border = button:CreateTexture(nil, "OVERLAY")
+    border:SetSize(54, 54)
+    border:SetPoint("TOPLEFT", 0, 0)
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight", "ADD")
+    button:SetScript("OnClick", function()
+        if panel and panel:IsVisible() then panel:Hide() else S.Show() end
+    end)
+    S.Tooltip(button, "Sniper", "Click to open or close Sniper.")
+end
+
+local function dock(anchor)
     panel:SetFrameStrata(anchor:GetFrameStrata())
     local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local right = (anchor:GetRight() or 0) * scale
@@ -264,6 +289,18 @@ function S.Show()
     panel:ClearAllPoints()
     if room >= left then panel:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 5, 0)
     else panel:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -5, 0) end
+end
+
+function S.Show()
+    if not panel then create() end
+    if S.auctionOpen and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+        dock(AuctionHouseFrame)
+    else
+        panel:ClearAllPoints()
+        panel:SetFrameStrata("DIALOG")
+        panel:SetScale(math.min(1, (UIParent:GetHeight() - 12) / HEIGHT))
+        panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
     panel:Show()
     S.Render()
 end

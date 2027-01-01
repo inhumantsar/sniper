@@ -22,6 +22,23 @@ eq(S.Money(5000, true), "50|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:1:0|t")
 eq(S.Average(5, 2), 3)
 eq(S.Average(4, 3), 1)
 local buy, manual, auto = SniperBuyButton, find("Button", "Manual Scan"), find("Button", "Auto Scan")
+do
+    eq(SLASH_SNIPER1, "/sniper"); eq(SniperMinimapButton.parent, Minimap)
+    SniperMinimapButton:Click(); eq(S.panel:IsVisible(), false)
+    SlashCmdList.SNIPER(); eq(S.panel:IsVisible(), true)
+    SlashCmdList.SNIPER(); eq(S.panel:IsVisible(), true); eq(S.panel.raised, true)
+    event("AUCTION_HOUSE_CLOSED")
+    local auction = AuctionHouseFrame
+    AuctionHouseFrame = nil
+    SniperMinimapButton:Click(); eq(S.panel:IsVisible(), true)
+    eq(S.panel.points.CENTER.relative, UIParent)
+    eq(auto:IsEnabled(), false); eq(manual:IsEnabled(), false); eq(buy:IsEnabled(), false)
+    SniperMinimapButton:Click(); eq(S.panel:IsVisible(), false)
+    SlashCmdList.SNIPER(); eq(S.panel:IsVisible(), true)
+    AuctionHouseFrame = auction
+    event("AUCTION_HOUSE_SHOW"); wait(0)
+    eq(S.panel.points.TOPLEFT.relative, auction); eq(auto:IsEnabled(), true); eq(manual:IsEnabled(), true)
+end
 local function watchCheck(index)
     index = index or 1
     for _, frame in ipairs(client.frames) do
@@ -425,7 +442,7 @@ client.commodities[11] = { tier(11, 3, 400, 1), tier(11, 2, 500), tier(11, 9, 50
 submit(minimum, "5"); eq(SniperDB.minQty, 5)
 submit(minimum, "2.5"); eq(minimum:GetText(), "5")
 submit(minimum, "3", "OnEscapePressed"); eq(SniperDB.minQty, 5)
-manual:Click(); eq(lure:IsEnabled(), true); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+manual:Click(); eq(lure:IsEnabled(), false); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
 eq(market(1), "4s"); eq(buy:IsEnabled(), false)
 wait(1.21); event("ITEM_SEARCH_RESULTS_UPDATED", key); eq(buy:IsEnabled(), false)
 -- Four units match, but a one-unit watch would violate the minimum.
@@ -468,8 +485,14 @@ commodity.isLocked = false; event("ITEM_LOCK_CHANGED"); eq(lure:IsEnabled(), tru
 client.deposit = client.money + 1; plant(); eq(#client.posts, 0); client.deposit = 25
 purchaseError("Not enough money for the deposit.")
 eq(lastAttempt("failed", "insufficient_funds").deposit, client.money + 1)
-client.throttled = true; wait(0); eq(lure:IsEnabled(), false); plant()
-client.throttled = false; wait(0); eq(lure:IsEnabled(), true); eq(#client.posts, 0)
+client.throttled = true; wait(0); eq(lure:GetText(), "Queue 1x @ 5s: Item 11"); plant()
+eq(lure:GetText(), "Queued 1x @ 5s: Item 11"); plant(); eq(#client.posts, 0)
+client.throttled = false; wait(0); eq(lure:GetText(), "Post 1x @ 5s: Item 11"); eq(#client.posts, 0)
+lure:Click("RightButton"); eq(S.scan.queuedLure, nil)
+client.throttled = true; wait(0); plant(); eq(S.scan.queuedLure.row, rows[1])
+client.bag = { gear }; event("BAG_UPDATE_DELAYED"); eq(S.scan.queuedLure, nil); eq(lure:IsEnabled(), false)
+client.bag = { { itemID = 11, isBound = true }, commodity, gear }; event("BAG_UPDATE_DELAYED")
+client.throttled = false; wait(0); eq(lure:IsEnabled(), true)
 -- A press that began while the AH was busy cannot post when it becomes ready.
 client.throttled = true; lure:fire("OnMouseDown"); client.throttled = false; lure:Click()
 purchaseError("Auction House busy."); eq(lastAttempt("failed", "throttled").stage, "prepare")
@@ -540,8 +563,10 @@ wait(1); eq(errorLabel.alpha, 0.5)
 wait(1); eq(errorLabel:GetText(), ""); eq(found:GetText(), matchText)
 -- Clear the shared override to use the highlighted row's own Max Price again.
 submit(lurePrice, ""); eq(SniperDB.lurePrice, nil); eq(rows[2].price, 10000)
--- A busy click during a search cannot be deferred onto the next row.
-eq(lure:IsEnabled(), false); plant(); event("ITEM_SEARCH_RESULTS_UPDATED", key); scanning(3)
+-- A queued lure stays pinned when the highlight advances.
+eq(lure:IsEnabled(), true); plant(); event("ITEM_SEARCH_RESULTS_UPDATED", key); scanning(3)
+eq(lure:GetText(), "Post 1x @ 1g: Item 12")
+wait(2); eq(#client.sent, resumed + 1); lure:Click("RightButton"); eq(S.scan.queuedLure, nil)
 eq(#client.posts, 2)
 S.Stop(); manual:Click(); nextOffer(); scanning(2)
 client.warning = true
@@ -559,11 +584,13 @@ eq(recent().priceSource, "maxPrice"); eq(recent().price, 10000)
 eq(attempts[#attempts].priceSource, "maxPrice"); eq(attempts[#attempts].price, 10000)
 S.Stop(); manual:Click(); nextOffer(); scanning(2)
 client.warning = true; plant(); client.bag[3] = nil; wait(0)
-eq(seller.pendingPost, nil); eq(client.warning, false); eq(lure:IsEnabled(), true)
+eq(seller.pendingPost, nil); eq(client.warning, false); eq(lure:IsEnabled(), false)
 purchaseError("Bag item changed. Lure cancelled.")
 eq(lastAttempt("cancelled", "bag_item_changed").stage, "post")
-plant(); eq(#client.posts, 4); purchaseError("Item 12 (#12) not found in carried bags.")
-client.bag[3] = gear; event("BAG_UPDATE_DELAYED")
+plant(); eq(#client.posts, 4)
+client.equipped = 12; event("BAG_UPDATE_DELAYED"); eq(lure:IsEnabled(), false)
+client.bag[3] = gear; event("BAG_UPDATE_DELAYED"); eq(lure:IsEnabled(), true)
+client.equipped = nil
 plant(); wait(13); eq(S.scan.post, nil); eq(#client.posts, 5)
 purchaseError("No posting receipt. Check your auctions.")
 eq(lastAttempt("unknown", "receipt_timeout").submitted, true)
@@ -600,7 +627,7 @@ plant(); eq(#client.posts, 8); eq(client.posts[8].kind, "commodity")
 event("AUCTION_HOUSE_AUCTION_CREATED", 125)
 for _, stack in ipairs(client.bag) do stack.invalid = true end
 plant(); eq(#client.posts, 8); purchaseError("Mageweave Cloth found. Auction House rejected the item.")
-client.bag = {}; plant(); eq(#client.posts, 8); purchaseError("Mageweave Cloth (#4338) not found in carried bags.")
+client.bag = {}; event("BAG_UPDATE", 4); eq(lure:IsEnabled(), false); plant(); eq(#client.posts, 8)
 lure:fire("OnLeave"); S.Stop()
 -- Partial pages: stop immediately above the cap, but not at the cap.
 local function partialScan(id, results)
@@ -957,12 +984,15 @@ event("AUCTION_HOUSE_PURCHASE_COMPLETED", 124); eq(SniperDB.items[2].limit, 0)
 watch.enabled, watch.limit = true, 5
 SniperDB.items = { watch }; cloth(2, 400)
 auto:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
-plant(); purchaseError("Mageweave Cloth (#4338) not found in carried bags.")
+eq(lure:IsEnabled(), false)
+client.bag = { { itemID = 4338, kind = 2, guid = "cloth", hyperlink = "Mageweave Cloth", isLocked = true } }
+event("BAG_UPDATE_DELAYED"); eq(lure:IsEnabled(), true)
+plant(); purchaseError("Mageweave Cloth found. Stack is locked.")
 wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
-purchaseError("Mageweave Cloth (#4338) not found in carried bags.")
+purchaseError("Mageweave Cloth found. Stack is locked.")
 cloth(3, 400); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338)
 eq(errorLabel:GetText(), ""); eq(S.scan.match.quantity, 3)
-client.bag = { { itemID = 4338, kind = 2, guid = "cloth", hyperlink = "Mageweave Cloth" } }
+client.bag[1].isLocked = false
 plant(); event("AUCTION_HOUSE_SHOW_ERROR", 42); purchaseError("Item not found.")
 eq(lastAttempt("failed", "post_error").events[4].a, 42); eq(attempts[#attempts].message, "Item not found.")
 eq(recent().events[4].a, 42); eq(recent().message, "Item not found.")
@@ -976,7 +1006,7 @@ do
     eq(recent().calls[1].response, "post_api_error")
     C_AuctionHouse.PostCommodity = post
 end
--- Only a fresh left click on the displayed sale can submit. No action is queued.
+-- Only a fresh left click on the displayed sale can submit.
 local count = #client.posts
 lure:fire("OnMouseDown", "RightButton"); lure:Click("RightButton"); eq(#client.posts, count)
 lure:fire("OnMouseDown"); client.bag[1].guid = "other"; lure:Click()
@@ -998,21 +1028,26 @@ eq(lastAttempt("failed", "transaction_busy").submitted, nil); eq(#client.posts, 
 AuctionHouseFrame.ItemSellFrame.pendingPost = nil; wait(0)
 lure:fire("OnMouseDown"); auto:Click(); wait(2); lure:Click(); eq(#client.posts, count)
 -- No deferred post on the last in-flight manual query, even after throttle clears.
-manual:Click(); wait(1.21); eq(lure:IsEnabled(), false); plant()
+manual:Click(); wait(1.21); eq(lure:IsEnabled(), true); plant()
+eq(lure:GetText(), "Queued 1x @ 5s: Mageweave Cloth")
 event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); eq(S.scan.pass, nil)
 local searches = #client.sent
 client.throttled = true; wait(1.21); client.throttled = false; wait(0)
 eq(#client.posts, count); eq(#client.sent, searches)
+eq(lure:GetText(), "Post 1x @ 5s: Mageweave Cloth")
+lure:fire("OnMouseDown"); wait(15); lure:Click()
+eq(S.scan.queuedLure, nil); eq(lure:IsEnabled(), false); eq(#client.posts, count)
 -- While the post awaits its own receipt, no fresh query may start.
 manual:Click(); plant(); eq(#client.posts, count + 1); eq(client.posts[#client.posts].price, 500)
 wait(2); eq(#client.sent, searches); event("AUCTION_HOUSE_AUCTION_CREATED", 126)
 wait(0); eq(#client.sent, searches + 1); eq(#client.posts, count + 1)
--- Lures stay disabled between pages; search progress continues uninterrupted.
+-- Queueing between pages must not interrupt pagination.
 client.partial, client.more = true, nil
-event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); plant(); eq(lure:IsEnabled(), false)
+event("COMMODITY_SEARCH_RESULTS_UPDATED", 4338); plant(); eq(S.scan.queuedLure.row, watch)
 wait(1.21); eq(client.more, 4338); eq(#client.posts, count + 1)
 client.partial = false; event("COMMODITY_SEARCH_RESULTS_ADDED", 4338)
-auto:Click(); plant(); eq(#client.posts, count + 2)
+eq(lure:GetText(), "Post 1x @ 5s: Mageweave Cloth"); eq(#client.posts, count + 1)
+plant(); eq(#client.posts, count + 2); eq(S.scan.queuedLure, nil)
 wait(11); event("AUCTION_HOUSE_AUCTION_CREATED", 127)
 eq(recent().calls[1].durationMs, 11000); eq(recent().auctionID, 127)
 lure:fire("OnMouseDown"); event("AUCTION_HOUSE_CLOSED"); lure:Click(); eq(#client.posts, count + 2)

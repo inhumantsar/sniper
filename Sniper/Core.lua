@@ -30,6 +30,7 @@ frame:SetScript("OnEvent", function(self, event, first, ...)
             SniperDB = SniperDB or { items = {}, history = {} }
             S.LoadAttempts()
             S.RegisterSettings()
+            S.CreateLaunchers()
             hooksecurefunc(C_AuctionHouse, "StartCommoditiesPurchase", function(itemID, quantity)
                 local pending = S.scan.pending
                 if not (pending and pending.starting) then S.SettlementEvent("OTHER_QUOTE", itemID, quantity) end
@@ -49,7 +50,7 @@ frame:SetScript("OnEvent", function(self, event, first, ...)
         C_Timer.After(0, function()
             if not S.auctionOpen then return end
             S.Show()
-            if S.panel then S.AttachWatchShortcuts(AuctionHouseFrame) end
+            if AuctionHouseFrame then S.AttachWatchShortcuts(AuctionHouseFrame) end
             S.RefreshRecipe()
         end)
     elseif event == "AUCTION_HOUSE_CLOSED" then

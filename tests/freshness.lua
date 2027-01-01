@@ -84,6 +84,7 @@ return function(S, client, eq)
     local lure = client.find("Button", "Post 1x @ 5s: Freshness")
     local bag, posts = client.bag, #client.posts
     client.bag = { { itemID = match, kind = 2, guid = "fresh", hyperlink = watch.name } }
+    client.event("BAG_UPDATE_DELAYED")
     lure:fire("OnMouseDown"); lure:Click(); eq(#client.posts, posts + 1)
     wait(1.05); eq(#client.sent, sent)
     event("AUCTION_HOUSE_AUCTION_CREATED", 999); wait(0); dispatched(match)

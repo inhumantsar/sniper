@@ -1,6 +1,6 @@
 local _, S = ...
 local AH, bags, scan = C_AuctionHouse, C_Container, S.scan
-local button, target, reason, hovering
+local button, target, reason, hovering, action
 
 -- Read the same live bag locations that PostCommodity/PostItem will use. A
 -- container's cached tooltip data need not be ready to sell from a stack.
@@ -67,7 +67,7 @@ end
 local function getTarget()
     if scan.pending then return nil, "Purchase in progress." end
     if scan.recheck then return nil, "Rechecking a purchase." end
-    local row = S.ActiveRow()
+    local row = scan.queuedLure and scan.queuedLure.row or S.ActiveRow()
     local price = S.LurePrice(row)
     if row and not row.price then return nil, "Price tracking only. Set Max Price to post a lure." end
     if not price then return nil, "Start scanning to post the highlighted item." end
@@ -77,9 +77,16 @@ local function getTarget()
     return { row = row, price = price, priceSource = SniperDB.lurePrice and "lurePrice" or "maxPrice" }
 end
 
--- Nothing waits for a future scan slot. A busy click cannot authorize a later sale.
+local function sameTarget(current, prior)
+    return current and current.row == prior.row and current.price == prior.price and current.priceSource == prior.priceSource
+end
+
+-- Only scanner traffic and throttling can be queued behind.
+local function canQueue(code)
+    return code == "search" or code == "throttled"
+end
 local function busyReason()
-    if not S.auctionOpen or scan.pending or scan.post or scan.recheck or scan.query then
+    if not S.auctionOpen or scan.pending or scan.post or scan.recheck then
         return "Wait for the current Auction House operation to finish."
     end
     local frame = AuctionHouseFrame
@@ -88,6 +95,7 @@ local function busyReason()
         or (AuctionHouseMultisellProgressFrame and AuctionHouseMultisellProgressFrame:IsShown()) then
         return "Finish the other Auction House transaction first."
     end
+    if scan.query then return "Search in progress.", "search" end
     if not AH.IsThrottledMessageSystemReady() then return "Auction House busy.", "throttled" end
 end
 
@@ -106,10 +114,15 @@ local function showTip()
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     if scan.post then
         GameTooltip:SetText("Posting " .. scan.post.row.name .. "...")
+    elseif target and action ~= "Post" then
+        GameTooltip:SetText(action .. " 1x " .. target.row.name .. " @ " .. S.Money(target.price))
+        GameTooltip:AddLine(scan.queuedLure and "Waiting for the Auction House. Right-click to cancel."
+            or "Reserve the next free scan slot. Click again when ready to post.", 1, 1, 1, true)
     elseif target then
         GameTooltip:SetText("Post 1x " .. target.row.name .. " @ " .. S.Money(target.price))
         local source = target.priceSource == "maxPrice" and "Max Price" or "Lure Price"
         GameTooltip:AddLine("One click lists this item from your bags at " .. source .. ".", 1, 1, 1, true)
+        if scan.queuedLure then GameTooltip:AddLine("Right-click to cancel and resume scanning.", 1, 1, 1, true) end
         if reason then
             GameTooltip:AddLine(reason, 1, 0.82, 0, true)
         else
@@ -130,26 +143,54 @@ local function showTip()
     GameTooltip:Show()
 end
 
-local function refreshAvailability()
-    if not target then return end
-    local busy = busyReason()
-    if busy == reason then return end
-    reason = busy
-    if busy then button.pressed = nil end
-    button:SetEnabled(not busy)
+local function refreshAvailability(force)
+    local queued = scan.queuedLure
+    if queued and GetTime() >= queued.expires then
+        scan.queuedLure = nil
+        return S.RefreshLure()
+    end
+    if not target and not force then return end
+    local busy, code
+    if target and not target.missing then busy, code = busyReason() end
+    local nextAction = "Post"
+    if canQueue(code) then
+        nextAction, busy = queued and "Queued" or "Queue", nil
+    end
+    if target then busy = target.missing or busy else busy = reason end
+    if not force and action == nextAction and reason == busy then return end
+    if action ~= nextAction or busy or not target then button.pressed = nil end
+    action, reason = nextAction, busy
+    button:SetEnabled(target ~= nil and not reason)
+    button:SetText(scan.post and "Posting..." or target and
+        (action .. " 1x @ " .. S.Money(target.price) .. ": " .. target.row.name) or "Post Lure")
     if hovering then showTip() end
+end
+
+-- GetItemCount excludes bank storage by default, but includes equipped copies.
+local function inBags(id)
+    local count = C_Item.GetItemCount(id)
+    if count == 0 then return false end
+    if C_Item.IsEquippableItem(id) then
+        for slot = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
+            if GetInventoryItemID("player", slot) == id then count = count - 1 end
+        end
+    end
+    return count > 0
 end
 
 function S.RefreshLure()
     if not button then return end
+    local queued = scan.queuedLure
     target, reason = getTarget()
-    if target then reason = busyReason() end
-    if not target or reason then button.pressed = nil end
-    button:SetEnabled(target ~= nil and not reason)
-    -- Put the price before long item names so it cannot be truncated away.
-    button:SetText(scan.post and "Posting..." or target and
-        ("Post 1x @ " .. S.Money(target.price) .. ": " .. target.row.name) or "Post Lure")
-    if hovering then showTip() end
+    local missing = target and not inBags(target.row.id)
+    if queued and (not sameTarget(target, queued) or missing) then
+        scan.queuedLure, button.pressed = nil, nil
+        return S.RefreshLure()
+    end
+    if missing then
+        target.missing = target.row.name .. " not found in carried bags."
+    end
+    refreshAvailability(true)
 end
 
 local function finish(status, reason, errorMessage)
@@ -238,9 +279,10 @@ end
 local function press(self, mouse)
     self.pressed = nil
     if (mouse and mouse ~= "LeftButton") or not target or not self:IsEnabled() then return end
-    local down = { target = target, focus = GetCurrentKeyBoardFocus() }
+    if action == "Queued" then return end
+    local down = { target = target, focus = GetCurrentKeyBoardFocus(), action = action, queued = scan.queuedLure }
     self.pressed = down
-    if down.focus then return end
+    if down.focus or action == "Queue" then return end
     down.problem, down.code = busyReason()
     if down.problem then return end
     -- Pin the actual tooltip terms if visible; release always reads the live slot again.
@@ -251,8 +293,23 @@ end
 local function plant(self, mouse)
     local down = self.pressed
     self.pressed = nil
+    if mouse == "RightButton" and scan.queuedLure then
+        scan.queuedLure = nil
+        return S.RefreshLure()
+    end
+    if action == "Queued" or (down and down.queued ~= scan.queuedLure) then return end
     if mouse ~= "LeftButton" or not self:IsVisible() or not target or scan.post then return end
     local clicked = down and down.target or target
+    if down and down.action == "Queue" then
+        if down.focus or GetCurrentKeyBoardFocus() then return S.ClearFocus() end
+        local current = getTarget()
+        local busy, code = busyReason()
+        if not down.bagsChanged and sameTarget(current, clicked) and (not busy or canQueue(code)) then
+            current.expires = GetTime() + 15
+            scan.queuedLure = current
+        end
+        return S.RefreshLure()
+    end
     local attempt = S.BeginAttempt("lure", clicked)
     if GetCurrentKeyBoardFocus() or (down and down.focus) then
         S.ClearFocus()
@@ -261,7 +318,7 @@ local function plant(self, mouse)
     if not down then return S.EndLure(attempt, "failed", "unverified_target", "Could not verify lure target. Nothing posted.") end
     if down.bagsChanged then return S.EndLure(attempt, "cancelled", "bags_changed", "Bags changed. Nothing posted.") end
     local current = getTarget()
-    if not current or clicked.row ~= current.row or clicked.price ~= current.price or clicked.priceSource ~= current.priceSource then
+    if not sameTarget(current, clicked) then
         return S.EndLure(attempt, "cancelled", "target_changed", "Lure target changed. Nothing posted.")
     end
     attempt.stage = "prepare"
@@ -284,6 +341,7 @@ local function plant(self, mouse)
     if attempt.depositMoney < post.deposit then
         return S.EndLure(attempt, "failed", "insufficient_funds", "Not enough money for the deposit.")
     end
+    scan.queuedLure = nil
     postLure(post, attempt)
 end
 
@@ -291,12 +349,14 @@ function S.CreateLure(parent, y, width, height)
     button = S.Button(parent, "Post Lure", 0, y, width, plant)
     button:SetHeight(height)
     button:SetMotionScriptsWhileDisabled(true)
-    button:RegisterForClicks("LeftButtonUp")
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:RegisterEvent("BAG_UPDATE_DELAYED")
     button:RegisterEvent("BAG_UPDATE")
     button:HookScript("OnEvent", function(self, event)
         if event == "BAG_UPDATE" and self.pressed then self.pressed.bagsChanged = true end
+        S.RefreshLure()
     end)
-    button:HookScript("OnUpdate", refreshAvailability)
+    button:HookScript("OnUpdate", function() refreshAvailability(false) end)
     button:HookScript("OnMouseDown", press)
     button:HookScript("OnHide", function(self) self.pressed, hovering = nil, false end)
     button:HookScript("OnEnter", function() hovering = true; showTip() end)

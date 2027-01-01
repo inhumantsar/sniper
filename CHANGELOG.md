@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Open Sniper anywhere with the minimap button or `/sniper`. Click the minimap button again to close it.
+- Queue a lure during searches or throttling, then click to post when ready. The button is disabled when the item is missing from your bags.
+
 ## [0.3.1] - 2026-12-31
 
 - Added opt-in **Debug → Enable logging** with a per-character ring of the last 1,000 qualifying checks, purchases, slippage rechecks, and Plant/Post Lure events, including Auction House timings.

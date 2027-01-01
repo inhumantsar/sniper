@@ -200,6 +200,7 @@ local function cancelRecheck(reason)
 end
 
 function S.Changed(row, reason)
+    if scan.queuedLure and scan.queuedLure.row == row then scan.queuedLure = nil end
     local rechecking = scan.recheck and scan.recheck.row == row
     if rechecking then
         cancelRecheck(reason or "watch_changed")
@@ -218,6 +219,7 @@ function S.Changed(row, reason)
 end
 
 function S.Stop()
+    scan.queuedLure = nil
     local reason = S.auctionOpen and "stopped" or "auction_closed"
     if scan.recheck then cancelRecheck(reason) end
     scan.auto, scan.pass, scan.query, scan.offers = false, nil, nil, {}
@@ -236,7 +238,7 @@ function S.Stop()
 end
 
 function S.Start(auto)
-    if scan.pending or scan.post then return end
+    if not S.auctionOpen or scan.pending or scan.post then return end
     S.Stop()
     scan.auto = auto
     pass()
@@ -378,6 +380,8 @@ local function tick()
         return
     end
     local q = scan.query
+    -- Finish all pages of the current query, then reserve the next slot for a fresh click.
+    if scan.queuedLure and not q then return end
     if q and q.recoverAt then
         if now >= q.deadline or (q.retried and now >= q.recoverAt) then
             return searchResult(q.row, nil, nil, "Auction House database error during recheck.", nil, "database_error")

@@ -35,7 +35,9 @@ Sniper is an Auction House watchlist and deal-finder for **WoW Forever**. Tell i
 
 ## Quick Start
 
-Open the Auction House and the Sniper panel appears automatically. Drag the title bar to move it anywhere you like. Closing the panel stops scanning; reopen the Auction House to bring it back.
+Open the Auction House and Sniper appears automatically. You can also **click the Sniper minimap button** to open or close the panel, or type **`/sniper`** to open it or bring it to the front.
+
+You can edit your watchlist and settings anywhere. Scanning, buying, and posting lures require the Auction House. Drag the title bar to move the panel. Closing it stops scanning.
 
 1. **Add items to watch:** Drag and drop an item onto the list, or click the input box and Shift-click an item link (or type its item ID) and press **Enter**.
 2. **Set your price and limit:**
@@ -99,9 +101,10 @@ In Auction House trading, **planting a lure** means posting a single cheap item 
 
 1. Set **Lure Price** if you want a custom listing price for lures (e.g. `4g 50s`), or leave it blank to use the item's **Max Price**. *(Setting **Lure Price** never changes your buying **Max Price**.)*
 2. Check the item and price on the button (for example, **Post 1x @ 1s 95c: Runecloth**). It follows the **scanner highlight**, not necessarily the selected watch or the **BUY** offer. Hover for the full name, price source, duration, and deposit.
-3. **Left-click once to list one item immediately.** Sniper does not ask again. If the Auction House shows its own warning, review it before accepting.
+3. If the button says **Queue**, click to reserve the highlighted item and price during a search or throttle. Sniper finishes the current search, then holds off on new searches. **Queuing never lists an item.** Right-click to cancel, or let the reservation expire 15 seconds after queuing.
+4. When the button says **Post**, check the item and price again. **One left-click lists one item immediately**, whether you queued it or not. If the Auction House shows its own warning, review it before accepting.
 
-Posting is disabled during searches, purchases, rechecks, and other busy periods. Nothing is queued. If the target or terms change during a click, check the button and click again. If a posting receipt is missing, check your auctions before retrying.
+The button is disabled if you have none of the item in your bags, during purchases and rechecks, or while another transaction is in progress. If a posting receipt is missing, check your auctions before retrying.
 
 ---
 

@@ -156,6 +156,8 @@ function widget:SetupMenu(build)
 end
 UISpecialFrames = {}
 UIParent = CreateFrame("Frame")
+Minimap = CreateFrame("Frame", nil, UIParent)
+SlashCmdList = {}
 AuctionHouseFrame = CreateFrame("Frame")
 AuctionHouseFrame:SetFrameStrata("HIGH")
 UIErrorsFrame = { AddMessage = function(_, msg) M.notice = msg end }
@@ -165,7 +167,17 @@ GameTooltip = { SetOwner = noop, Show = noop, Hide = noop,
 ChatFrameUtil = { InsertLink = noop }
 C_Timer = { After = function(delay, fn) table.insert(M.timers, { at = M.now + delay, fn = fn }) end }
 M.stacks = {}
+INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED = 1, 19
+function GetInventoryItemID(_, slot) if slot == 1 then return M.equipped end end
 C_Item = { RequestLoadItemDataByID = noop,
+    IsEquippableItem = function(id) return id == 12 end,
+    GetItemCount = function(id)
+        local count = M.equipped == id and 1 or 0
+        for _, item in ipairs(M.bag) do
+            if item.itemID == id then count = count + (item.stackCount or 1) end
+        end
+        return count
+    end,
     GetItemMaxStackSizeByID = function(id) return M.stacks[id] end,
     GetItemInfo = function(id)
         if id ~= M.uncached then return "Item " .. id, nil, nil, nil, nil, nil, nil, M.stacks[id], nil, id + 200 end
