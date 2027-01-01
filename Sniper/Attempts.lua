@@ -25,10 +25,23 @@ local function entry(kind, itemID)
     return record
 end
 
--- Keep the clicked price and validated bag/deposit details in separate entries.
-local function attemptEntry(kind, attempt)
+local function captureSupply(record, row)
+    record.supplyTrend, record.supplyDepth, record.supplySamples, record.supplySpan = S.SupplyTrend(row)
+end
+
+-- Preserve the click snapshot through settlement without saving debug data in attempt history.
+local clicks = {}
+local function attemptEntry(kind, attempt, row)
     local record = entry(kind, attempt.itemID)
     if not record then return end
+    local click = clicks[attempt]
+    if row then
+        captureSupply(record, row)
+        clicks[attempt] = record
+    elseif click then
+        record.supplyTrend, record.supplyDepth = click.supplyTrend, click.supplyDepth
+        record.supplySamples, record.supplySpan = click.supplySamples, click.supplySpan
+    end
     record.operation, record.attemptID, record.stage = attempt.kind, attempt.id, attempt.stage
     record.name, record.auto, record.money = attempt.name, attempt.auto, attempt.money
     record.maxPrice, record.retryOf = attempt.maxPrice, attempt.retryOf
@@ -152,6 +165,7 @@ function S.DebugCheck(row, order, price, rejected, query, retry, reason, message
     local observed = order or rejected
     if not retry and (not observed or observed.available == 0) then return end
     local record = entry(retry and "recheck" or "check", row.id)
+    captureSupply(record, row)
     record.name, record.auto, record.market = row.name, S.scan.auto, price
     record.maxPrice, record.maxQty, record.minQty = row.price, row.limit, SniperDB.minQty or 1
     record.order, record.message = S.OrderSnapshot(observed), message
@@ -182,12 +196,12 @@ function S.BeginAttempt(kind, match)
         attempt.quantity, attempt.price = 1, match.price
         attempt.priceSource = match.priceSource
         attempt.market = S.scan.prices[row.id]
-        attemptEntry("plant", attempt)
+        attemptEntry("plant", attempt, row)
     else
         attempt.maxQty, attempt.minQty = row.limit, SniperDB.minQty
         attempt.preview = S.OrderSnapshot(match)
         attempt.retryOf = match.retry and match.retry.attemptID
-        local record = attemptEntry("buy", attempt)
+        local record = attemptEntry("buy", attempt, row)
         if record then
             record.preview, record.maxQty, record.minQty = attempt.preview, row.limit, SniperDB.minQty or 1
         end
@@ -227,4 +241,5 @@ function S.EndAttempt(attempt, status, reason, message, calls)
         settlementDeadline = math.min(settlementDeadline, GetTime() + SETTLEMENT_GRACE)
     end
     logResult(attempt, calls)
+    clicks[attempt] = nil
 end

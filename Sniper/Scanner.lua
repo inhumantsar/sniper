@@ -245,6 +245,7 @@ local function recentSupply(row)
     local cutoff = GetTime() - S.SupplyWindow()
     while history.first and history.first.time < cutoff do
         history.first, history.trend = history.first.next, nil
+        history.samples = history.samples - 1
     end
     if history.first then return history end
     histories[row] = nil
@@ -255,15 +256,16 @@ local function recordSupply(row, count)
     local history = recentSupply(row)
     if history then
         history.last.next, history.last, history.trend = sample, sample, nil
+        history.samples = history.samples + 1
     else
-        histories[row] = { first = sample, last = sample }
+        histories[row] = { first = sample, last = sample, samples = 1 }
     end
 end
 
 local function regression(history)
     local first = history.first
     local span = history.last.time - first.time
-    if span <= 0 then return end
+    if history.samples < 10 or span <= 0 then return end
     -- Fit against elapsed seconds so irregular scan intervals retain their timing.
     local n, x, y, xx, xy = 0, 0, 0, 0, 0
     local sample = first
@@ -273,7 +275,6 @@ local function regression(history)
         xx, xy = xx + t * t, xy + t * sample.count
         sample = sample.next
     end
-    if n < 10 then return end
     if y == 0 then return 0 end
     local slope = (n * xy - x * y) / (n * xx - x * x)
     local start = (y - slope * x) / n
@@ -285,9 +286,9 @@ end
 
 function S.SupplyTrend(row)
     local history = recentSupply(row)
-    if not history then return end
+    if not history then return nil, nil, 0, 0 end
     if not history.trend then history.trend = regression(history) end
-    return history.trend
+    return history.trend, history.last.count, history.samples, history.last.time - history.first.time
 end
 
 function S.Start(auto)

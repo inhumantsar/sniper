@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Include supply trend, depth, sample count, and observed time span in debug logs for checks, purchases, and lures.
+
+- Updated the Supply tooltip to highlight fast-growing supply.
+
 - Moved the remaining purchase limit to the item tooltip so the Supply header and cells explain only the trend.
 - Replaced Max Qty with a color-coded supply trend across the ten lowest price levels, independent of Max Price. Click the indicator to edit the purchase limit. The default three-minute window is adjustable in Debug.
 - Show estimated supply change over the observed window after 10 samples per item, without a minimum wait. Limit declines to 100%.

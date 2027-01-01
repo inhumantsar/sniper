@@ -299,7 +299,7 @@ local function insertLink(link)
     if input:HasFocus() and link and link:find("item:", 1, true) then input:SetText(link) end
 end
 
-local SUPPLY_TIP = "Estimated change in supply at the 10 lowest prices over the observed window. Green means growth, red means decline, and grey means a change of 2% or less. Requires 10 scans per item."
+local SUPPLY_TIP = "Sniping is most effective when the supply is growing quickly"
 
 local function makeRow(i)
     local cell = CreateFrame("Button", nil, list)

@@ -522,6 +522,7 @@ eq(lure:GetText(), "Posting..."); eq(minimum:IsEnabled(), false); eq(lurePrice:I
 eq(lastAttempt("pending").stage, "post"); eq(#attempts, beforeLure + 1)
 eq(recent().kind, "post"); eq(recent().attemptID, recent(1).attemptID); eq(recent(1).kind, "plant")
 eq(recent(1).priceSource, "lurePrice"); eq(recent(1).price, 400); eq(recent(1).deposit, nil)
+eq(recent(1).supplySamples ~= nil, true); eq(recent().supplySamples, recent(1).supplySamples)
 eq(recent().timeMs - recent(1).timeMs, 0); eq(recent().deposit, 25); eq(recent().bag, 2); eq(recent().slot, 2)
 event("UI_ERROR_MESSAGE", 22, "Context only")
 plant(); eq(#client.posts, 1); event("AUCTION_HOUSE_AUCTION_CREATED", 123)
@@ -704,8 +705,8 @@ do
         eq(firstRow.trend.color[1], case[3]); eq(firstRow.trend.color[2], case[4])
     end
     firstRow.supply:fire("OnEnter"); eq(client.tooltip, "Supply")
-    eq(client.tooltipLines[1]:find("10 lowest prices", 1, true) ~= nil, true)
-    eq(client.tooltipLines[1]:find("Max Qty", 1, true), nil); firstRow.supply:fire("OnLeave")
+    eq(client.tooltipLines[1], "Sniping is most effective when the supply is growing quickly")
+    firstRow.supply:fire("OnLeave")
     firstRow.supply:Click(); eq(firstRow.limit:IsVisible(), true); eq(firstRow.limit:HasFocus(), true)
     firstRow.limit:fire("OnEscapePressed"); eq(firstRow.limit:IsShown(), false); eq(row.limit, 1)
     submit(firstRow.price, "4s"); eq(firstRow.trend:GetText(), "-20%")
@@ -730,7 +731,7 @@ do
     client.commodities[11][12] = tier(11, 10, 511)
     event("COMMODITY_SEARCH_RESULTS_ADDED", 11); eq(S.scan.query, nil); S.Stop()
     client.partial = false
-    local gear = { id = 12, name = "Gear", icon = 1, enabled = true, price = 400 }
+    local gear = { id = 12, name = "Gear", icon = 1, enabled = true, price = 500 }
     SniperDB.items = { gear }
     client.items[12] = { cheap, costly }
     for i = 1, 10 do
@@ -738,6 +739,11 @@ do
         manual:Click(); wait(8); event("ITEM_SEARCH_RESULTS_UPDATED", key); S.Stop()
     end
     eq(firstRow.trend:GetText(), "+26%")
+    local logged = recent()
+    eq(logged.kind, "check"); eq(logged.supplySamples, 10); eq(logged.supplySpan, 72)
+    eq(logged.supplyDepth, 3); eq(logged.supplyTrend, S.SupplyTrend(gear))
+    eq(logged.supplyTrend > 26 and logged.supplyTrend < 27, true)
+    eq(recent(1).supplySamples, 9); eq(recent(1).supplyTrend, nil)
 end
 -- The preview can grow or shrink, but the remaining cap and Min Qty still apply.
 local watch = { id = 4338, icon = 1, name = "Mageweave Cloth", enabled = true, price = 500, limit = 5 }
@@ -767,6 +773,8 @@ do
     local check = recent()
     eq(check.kind, "check"); eq(check.reason, "below_min_qty"); eq(check.order.available, 3)
     eq(check.minQty, 4); eq(check.maxPrice, 500); eq(check.market, 500); eq(check.order.row, nil)
+    eq(check.supplyDepth, 11); eq(check.supplySamples, 2); eq(check.supplyTrend, nil)
+    eq(math.floor(check.supplySpan * 1000 + 0.5), 1283)
     eq(check.calls[1].api, "SendSearchQuery"); eq(check.calls[1].dispatchMs, 3); eq(check.calls[1].durationMs, 73)
     eq(check.timeMs - check.calls[1].timeMs, 73); eq(check.timeMs % 1, 0)
     S.SetMinimum(nil)
@@ -791,6 +799,8 @@ do
     eq(result.calls[1].api, "StartCommoditiesPurchase"); eq(result.calls[1].durationMs, 125)
     eq(result.calls[2].api, "ConfirmCommoditiesPurchase"); eq(result.calls[2].durationMs, 50)
     eq(recent(1).kind, "settlement"); eq(recent(1).attemptID, failed.id)
+    eq(result.supplyDepth, 3); eq(recent(1).supplyDepth, 3); eq(recent(2).supplyDepth, 3)
+    eq(result.supplySpan, recent(2).supplySpan); eq(failed.supplyDepth, nil)
     eq(result.timeMs - recent(2).timeMs, 175); eq(result.quoteDelta, 60)
     eq(S.scan.recheck.attemptID, failed.id)
     S.Stop() -- Start the receipt-timeout case independently of the queued retry.

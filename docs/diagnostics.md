@@ -27,6 +27,15 @@ Before reproducing an issue, open the cog or **Settings → AddOns → Sniper**,
 - `recheck` links to the failed purchase via `retryOf`. Compare `failedQty` with the new order and its retry cap. Empty, failed, and cancelled rechecks are logged too.
 - `calls` lists outgoing Auction House requests, including each search page. `dispatchMs` measures the API call itself; `durationMs` includes the wait for a matching response, cancellation, error, or timeout. Native errors can belong to other activity and are context, not necessarily the cause.
 
+### Supply indicator
+
+`check` and `recheck` entries capture the current Supply window. `buy` and `plant` capture it at click time; related `post`, `settlement`, and `result` entries repeat that snapshot when available.
+
+- `supplyTrend`: unrounded signed percentage change over the observed span, omitted until the indicator has a valid value.
+- `supplyDepth`: latest available units or buyout listings across the ten lowest price levels, independent of Max Price. Omitted when there are no samples.
+- `supplySamples`: number of samples still in the rolling window, including scans that did not qualify for a `check` entry.
+- `supplySpan`: seconds between the oldest and newest retained samples, or zero with fewer than two samples.
+
 ### Why did a recheck wait?
 
 Inspect `dispatch` on a debug `recheck` entry, not the API call’s `dispatchMs`. For both slippage and explicit confirmation failures, the timeline starts at `triggerTimeMs`, before any cancellation. `queuedTimeMs` marks when Sniper queued the retry. The first search starts at `calls[1].timeMs` if it was sent.
