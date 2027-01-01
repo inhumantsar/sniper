@@ -262,20 +262,25 @@ end
 
 local function regression(history)
     local first = history.first
-    if history.last.time - first.time < 10 or first.next == history.last then return end
-    -- Least-squares slope in units/minute, divided by average depth. Use
-    -- elapsed time, not scan index, so throttling doesn't distort the rate.
+    local span = history.last.time - first.time
+    if span <= 0 then return end
+    -- Fit against elapsed seconds so irregular scan intervals retain their timing.
     local n, x, y, xx, xy = 0, 0, 0, 0, 0
     local sample = first
     while sample do
-        local t = (sample.time - first.time) / 60
+        local t = sample.time - first.time
         n, x, y = n + 1, x + t, y + sample.count
         xx, xy = xx + t * t, xy + t * sample.count
         sample = sample.next
     end
+    if n < 10 then return end
     if y == 0 then return 0 end
     local slope = (n * xy - x * y) / (n * xx - x * x)
-    return slope * 100 / (y / n)
+    local start = (y - slope * x) / n
+    -- A nonpositive fitted baseline has no meaningful percentage change.
+    if start <= 0 then return end
+    local finish = math.max(0, start + slope * span)
+    return (finish - start) * 100 / start
 end
 
 function S.SupplyTrend(row)

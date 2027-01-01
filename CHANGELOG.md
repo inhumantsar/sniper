@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Replaced Max Qty with a color-coded percentage change per minute across the ten lowest price levels, independent of Max Price. Click the indicator to edit the purchase limit. The default three-minute window is adjustable in Debug.
+- Moved the remaining purchase limit to the item tooltip so the Supply header and cells explain only the trend.
+- Replaced Max Qty with a color-coded supply trend across the ten lowest price levels, independent of Max Price. Click the indicator to edit the purchase limit. The default three-minute window is adjustable in Debug.
+- Show estimated supply change over the observed window after 10 samples per item, without a minimum wait. Limit declines to 100%.
 
 ## [0.3.2] - 2027-01-01
 

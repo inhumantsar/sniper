@@ -696,18 +696,31 @@ do
     end
     eq(S.SupplyWindow(), 180)
     for _, case in ipairs({ { 0, "0%", 0.68, 0.68 }, { 1, "+1%", 0.68, 0.68 }, { -1, "-1%", 0.68, 0.68 },
-        { 4, "+4%", 0.59, 0.82 }, { 10, "+10%", 0.42, 0.94 }, { 20, "+19%", 0.18, 1 },
-        { -4, "-4%", 0.82, 0.59 }, { -10, "-10%", 0.94, 0.42 }, { -20, "-21%", 1, 0.18 } }) do
-        check(100, 181, ""); check(100, 30, ""); check(100 + case[1], 30, case[2])
+        { 4, "+4%", 0.59, 0.82 }, { 10, "+10%", 0.42, 0.94 }, { 20, "+20%", 0.18, 1 },
+        { -4, "-4%", 0.82, 0.59 }, { -10, "-10%", 0.94, 0.42 }, { -20, "-20%", 1, 0.18 } }) do
+        for i = 0, 9 do
+            check(900 + i * case[1], i == 0 and 181 or 1.2, i == 9 and case[2] or "")
+        end
         eq(firstRow.trend.color[1], case[3]); eq(firstRow.trend.color[2], case[4])
     end
+    firstRow.supply:fire("OnEnter"); eq(client.tooltip, "Supply")
+    eq(client.tooltipLines[1]:find("10 lowest prices", 1, true) ~= nil, true)
+    eq(client.tooltipLines[1]:find("Max Qty", 1, true), nil); firstRow.supply:fire("OnLeave")
     firstRow.supply:Click(); eq(firstRow.limit:IsVisible(), true); eq(firstRow.limit:HasFocus(), true)
     firstRow.limit:fire("OnEscapePressed"); eq(firstRow.limit:IsShown(), false); eq(row.limit, 1)
-    submit(firstRow.price, "4s"); eq(firstRow.trend:GetText(), "-21%")
-    wait(121); eq(firstRow.trend:GetText(), "")
+    submit(firstRow.price, "4s"); eq(firstRow.trend:GetText(), "-20%")
+    wait(170); eq(firstRow.trend:GetText(), "")
     -- Equal endpoints, but a falling fitted slope. A price-only scan uses the same depth.
     row.price = nil
-    check(100, 181, ""); check(150, 3, ""); check(50, 3, ""); check(100, 6, "-114%")
+    for i = 1, 10 do
+        local qty = i == 2 and 155 or i == 9 and 45 or 100
+        check(qty, i == 1 and 181 or 2, i == 10 and "-35%" or "")
+    end
+    -- Even after 30 seconds, nine samples aren't enough. The fitted end is negative.
+    check(500, 181, "")
+    for i = 2, 10 do check(20, 6, i == 10 and "-100%" or "") end
+    -- A late spike can put the fitted start below zero.
+    for i = 1, 10 do check(i == 10 and 500 or 20, i == 1 and 181 or 2, "") end
     -- A partial page ending at level ten may have more units at that price.
     client.commodities[11] = levels(); table.remove(client.commodities[11])
     client.partial, client.more = true, nil
@@ -720,11 +733,11 @@ do
     local gear = { id = 12, name = "Gear", icon = 1, enabled = true, price = 400 }
     SniperDB.items = { gear }
     client.items[12] = { cheap, costly }
-    for i = 1, 3 do
-        if i == 3 then client.items[12][3] = { itemKey = key, auctionID = 4, buyoutAmount = 450 } end
-        manual:Click(); wait(5); event("ITEM_SEARCH_RESULTS_UPDATED", key); S.Stop()
+    for i = 1, 10 do
+        if i == 10 then client.items[12][3] = { itemKey = key, auctionID = 4, buyoutAmount = 450 } end
+        manual:Click(); wait(8); event("ITEM_SEARCH_RESULTS_UPDATED", key); S.Stop()
     end
-    eq(firstRow.trend:GetText(), "+257%")
+    eq(firstRow.trend:GetText(), "+26%")
 end
 -- The preview can grow or shrink, but the remaining cap and Min Qty still apply.
 local watch = { id = 4338, icon = 1, name = "Mageweave Cloth", enabled = true, price = 500, limit = 5 }

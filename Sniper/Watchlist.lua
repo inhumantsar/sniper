@@ -299,6 +299,8 @@ local function insertLink(link)
     if input:HasFocus() and link and link:find("item:", 1, true) then input:SetText(link) end
 end
 
+local SUPPLY_TIP = "Estimated change in supply at the 10 lowest prices over the observed window. Green means growth, red means decline, and grey means a change of 2% or less. Requires 10 scans per item."
+
 local function makeRow(i)
     local cell = CreateFrame("Button", nil, list)
     cells[i] = cell
@@ -317,6 +319,7 @@ local function makeRow(i)
     cell:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetItemByID(self.row.id)
+        GameTooltip:AddLine("Max Qty remaining: " .. (self.row.limit or "unlimited"), 1, 0.82, 0)
         local market = self.market:GetText()
         if market and market ~= "" then GameTooltip:AddLine("Lowest AH Price: " .. market, 1, 0.82, 0) end
         local bought = self.bought:GetText()
@@ -349,9 +352,7 @@ local function makeRow(i)
     cell.trend = S.Label(cell.supply, "", 0, -3, 59, "CENTER", "GameFontHighlight")
     cell.supply:SetScript("OnClick", function() focus(offset + i, "limit") end)
     cell.limit:HookScript("OnEditFocusGained", function() cell.supply:Hide() end)
-    S.Tooltip(cell.supply, function()
-        return "Supply", "Max Qty remaining: " .. (cell.row.limit or "unlimited") .. ". Click to edit."
-    end)
+    S.Tooltip(cell.supply, "Supply", SUPPLY_TIP)
     cell.market = S.Label(cell, "", MARKET_X, -5, MARKET_WIDTH, "RIGHT", "GameFontHighlightSmall")
     cell.bought = S.Label(cell, "", BOUGHT_X, -5, TABLE_WIDTH - BOUGHT_X, "RIGHT", "GameFontHighlightSmall")
 end
@@ -387,7 +388,7 @@ function S.CreateList(panel)
     S.Label(list, "Item", 25, 20, 120, "LEFT")
     S.Label(list, "Max Price", 160, 20, 71, "RIGHT")
     local supplyHeader = S.Label(list, "Supply", 236, 20, 59, "CENTER")
-    S.LabelTooltip(list, supplyHeader, "Supply", "Change per minute at the 10 lowest prices, regardless of Max Price. Green means growth, red means decline, and grey means within 2% per minute. Click a supply cell to edit Max Qty.")
+    S.LabelTooltip(list, supplyHeader, "Supply", SUPPLY_TIP)
     local priceHeader = S.Label(list, "Price", MARKET_X, 20, MARKET_WIDTH, "RIGHT")
     S.LabelTooltip(list, priceHeader, "Price", "Lowest buyout seen on the last scan (even if above Max Price).")
     boughtHeader = S.Label(list, "Bought", BOUGHT_X, 20, TABLE_WIDTH - BOUGHT_X, "RIGHT")
