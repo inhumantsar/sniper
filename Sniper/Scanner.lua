@@ -237,6 +237,54 @@ function S.Stop()
     update()
 end
 
+-- Keep samples out of saved watch rows. Changing a buy limit doesn't change depth.
+local histories = setmetatable({}, { __mode = "k" })
+local function recentSupply(row)
+    local history = histories[row]
+    if not history then return end
+    local cutoff = GetTime() - S.SupplyWindow()
+    while history.first and history.first.time < cutoff do
+        history.first, history.trend = history.first.next, nil
+    end
+    if history.first then return history end
+    histories[row] = nil
+end
+
+local function recordSupply(row, count)
+    local sample = { time = GetTime(), count = count }
+    local history = recentSupply(row)
+    if history then
+        history.last.next, history.last, history.trend = sample, sample, nil
+    else
+        histories[row] = { first = sample, last = sample }
+    end
+end
+
+local function regression(history)
+    local first = history.first
+    if history.last.time - first.time < 10 or first.next == history.last then return end
+    -- Least-squares slope in units/minute, divided by average depth. Use
+    -- elapsed time, not scan index, so throttling doesn't distort the rate.
+    local n, x, y, xx, xy = 0, 0, 0, 0, 0
+    local sample = first
+    while sample do
+        local t = (sample.time - first.time) / 60
+        n, x, y = n + 1, x + t, y + sample.count
+        xx, xy = xx + t * t, xy + t * sample.count
+        sample = sample.next
+    end
+    if y == 0 then return 0 end
+    local slope = (n * xy - x * y) / (n * xx - x * x)
+    return slope * 100 / (y / n)
+end
+
+function S.SupplyTrend(row)
+    local history = recentSupply(row)
+    if not history then return end
+    if not history.trend then history.trend = regression(history) end
+    return history.trend
+end
+
 function S.Start(auto)
     if not S.auctionOpen or scan.pending or scan.post then return end
     S.Stop()
@@ -300,24 +348,20 @@ local function finish(status, reason, message)
 end
 
 -- Only a page sorted by the relevant price can rule out cheaper later pages.
--- Equality still qualifies: more units at Max Price may follow.
-local function pastMaxPrice(q, commodity)
+-- Only a correctly sorted partial page can prove the tenth level is complete.
+local function lastSortedPrice(q, commodity)
     if commodity then
-        if q.buyoutSort then return false end
+        if q.buyoutSort then return end
         local id = q.row.id
         local n = AH.GetNumCommoditySearchResults(id)
         local last = n > 0 and AH.GetCommoditySearchResultInfo(id, n)
-        return last and last.itemID == id and last.unitPrice and last.unitPrice > q.row.price
+        return last and last.itemID == id and last.unitPrice
     end
-    if not q.buyoutSort then return false end
-    -- Bid-only listings don't tell us where the buyout prices end.
+    if not q.buyoutSort then return end
     for i = AH.GetNumItemSearchResults(q.key), 1, -1 do
         local last = AH.GetItemSearchResultInfo(q.key, i)
-        if last and last.buyoutAmount and last.buyoutAmount > 0 then
-            return last.buyoutAmount > q.row.price
-        end
+        if last and last.buyoutAmount and last.buyoutAmount > 0 then return last.buyoutAmount end
     end
-    return false
 end
 
 local function results(key, commodity, event)
@@ -341,16 +385,20 @@ local function results(key, commodity, event)
     local full
     if commodity then full = AH.HasFullCommoditySearchResults(id)
     else full = AH.HasFullItemSearchResults(key) end
-    if q.row.price == nil then
-        -- A partial page is conclusive only if the search was sorted by the
-        -- right price and at least one listing belongs to another seller.
-        local sorted = commodity and not q.buyoutSort or not commodity and q.buyoutSort
-        if full or sorted then
-            local lowest = S.MarketPrice(id, q.key, commodity)
-            if full or lowest then return searchResult(q.row, nil, lowest) end
+    local last = not full and lastSortedPrice(q, commodity)
+    if full or (last and last > (q.row.price or 0)) then
+        local depth = { total = 0 }
+        local order, price, problem, rejected
+        if q.row.price then
+            order, price, problem, rejected = S.Order(q.row, q.key, commodity, retry, depth)
+        else
+            price = S.MarketPrice(id, q.key, commodity, depth)
         end
-    elseif full or pastMaxPrice(q, commodity) then
-        return searchResult(q.row, S.Order(q.row, q.key, commodity, retry))
+        -- More listings at the tenth price may be on the next page.
+        if full or (depth.tenth and last > depth.tenth) then
+            recordSupply(q.row, depth.total)
+            return searchResult(q.row, order, price, problem, rejected)
+        end
     end
     q.waiting = false
     scan.due = GetTime() + S.CheckDelay()

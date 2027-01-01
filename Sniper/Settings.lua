@@ -130,19 +130,26 @@ function S.CheckDelay()
     return (SniperDB.checkDelayMs or DEFAULT_CHECK_DELAY_MS) / 1000
 end
 
-local function createCheckDelay(panel)
-    -- A saved value, even the default, also remembers that the field was revealed.
-    SniperDB.checkDelayMs = S.Quantity(tostring(SniperDB.checkDelayMs or "")) or DEFAULT_CHECK_DELAY_MS
-    local title = "Check delay (ms)"
-    local tip = "Wait between normal Auction House checks in milliseconds. Leave blank to restore " .. DEFAULT_CHECK_DELAY_MS .. " ms."
-    local label = S.Label(panel, title, 218, -314, 130, "LEFT")
+local DEFAULT_WINDOW_MINUTES = 3
+function S.SupplyWindow()
+    return (SniperDB.supplyWindowMinutes or DEFAULT_WINDOW_MINUTES) * 60
+end
+
+local function debugNumber(panel, key, default, minimum, x, title, tip, errorText)
+    -- Saving the delay also remembers the five-click unlock.
+    local function parse(text)
+        local value, err = S.Quantity(text)
+        if not err and (not value or value >= minimum) then return value or default end
+    end
+    SniperDB[key] = parse(tostring(SniperDB[key] or "")) or default
+    local label = S.Label(panel, title, x, -314, 130, "LEFT")
     S.LabelTooltip(panel, label, title, tip)
     local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-    box:SetPoint("TOPLEFT", 354, -310)
-    box:SetSize(100, 24)
+    box:SetPoint("TOPLEFT", x + 134, -310)
+    box:SetSize(60, 24)
     box:SetAutoFocus(false)
     local function refresh()
-        box:SetText(tostring(SniperDB.checkDelayMs))
+        box:SetText(tostring(SniperDB[key]))
         box:SetCursorPosition(0)
     end
     box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
@@ -150,9 +157,8 @@ local function createCheckDelay(panel)
     box:SetScript("OnEscapePressed", function(self) refresh(); self:ClearFocus() end)
     box:SetScript("OnEditFocusLost", function(self)
         self:HighlightText(0, 0)
-        local value, err = S.Quantity(self:GetText())
-        if err then S.Notify("Check delay must be a non-negative whole number of milliseconds.")
-        else SniperDB.checkDelayMs = value or DEFAULT_CHECK_DELAY_MS end
+        local value = parse(self:GetText())
+        if value then SniperDB[key] = value else S.Notify(errorText) end
         refresh()
     end)
     S.Tooltip(box, title, tip)
@@ -241,7 +247,7 @@ function S.RegisterSettings()
         16, -340, 580, "LEFT", "GameFontHighlightSmall")
     logging:SetScript("OnClick", function(self) SniperDB.logging = not not self:GetChecked() end)
     local refreshEditor, finishEditing
-    local delay, refreshDelay
+    local delay, refreshDelay, supplyWindow, refreshWindow
     local function refresh()
         local mode, percent, stacks = S.QuantityRule()
         if mode == "Maximum" then
@@ -268,18 +274,23 @@ function S.RegisterSettings()
         refreshEditor()
     end)
     revealOnFiveClicks(debugHeading, SniperDB.checkDelayMs ~= nil, function()
-        delay, refreshDelay = createCheckDelay(panel)
+        delay, refreshDelay = debugNumber(panel, "checkDelayMs", DEFAULT_CHECK_DELAY_MS, 0, 182,
+            "Check delay (ms)", "Wait between checks in milliseconds. Blank restores 1200 ms.",
+            "Check delay must be a non-negative whole number of milliseconds.")
+        supplyWindow, refreshWindow = debugNumber(panel, "supplyWindowMinutes", DEFAULT_WINDOW_MINUTES, 1, 392,
+            "Supply window (min)", "Compare supply over this many minutes. Blank restores 3 minutes.",
+            "Supply window must be a positive whole number of minutes.")
     end)
     function panel.FinishEditing()
         minimum:ClearFocus()
         label.clicks, debugHeading.clicks = 0, 0
-        if delay then delay:ClearFocus() end
+        if delay then delay:ClearFocus(); supplyWindow:ClearFocus() end
         if finishEditing then finishEditing() end
     end
     -- Reapply text after the shared controls are visible in their new parent.
     function panel.RefreshFields()
         S.RefreshMinimum(true)
-        if refreshDelay then refreshDelay() end
+        if refreshDelay then refreshDelay(); refreshWindow() end
         refresh()
     end
     canvas:SetScript("OnShow", function()

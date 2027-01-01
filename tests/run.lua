@@ -629,7 +629,7 @@ for _, stack in ipairs(client.bag) do stack.invalid = true end
 plant(); eq(#client.posts, 8); purchaseError("Mageweave Cloth found. Auction House rejected the item.")
 client.bag = {}; event("BAG_UPDATE", 4); eq(lure:IsEnabled(), false); plant(); eq(#client.posts, 8)
 lure:fire("OnLeave"); S.Stop()
--- Partial pages: stop immediately above the cap, but not at the cap.
+-- A partial page must cover both the purchase cap and all ten price levels.
 local function partialScan(id, results)
     S.Stop()
     SniperDB.items = { { id = id, name = "Item " .. id, icon = 1, enabled = true, price = 500 } }
@@ -640,7 +640,13 @@ local function partialScan(id, results)
     else event("COMMODITY_SEARCH_RESULTS_UPDATED", id) end
 end
 local reads = client.bagReads
-partialScan(11, { tier(11, 3, 500), tier(11, 6, 501) })
+local function levels(qty)
+    local page = {}
+    if qty then page[1] = tier(11, qty, 500) end
+    for i = 1, 11 do page[#page + 1] = tier(11, 6, 500 + i) end
+    return page
+end
+partialScan(11, levels(3))
 eq(S.scan.query, nil); eq(S.scan.match.quantity, 3); eq(S.scan.match.total, 1500)
 wait(1.21); eq(client.more, nil); eq(client.bagReads, reads)
 local confirms = #client.confirms
@@ -648,26 +654,78 @@ buy:Click(); event("COMMODITY_PRICE_UPDATED", 500, 1500)
 eq(#client.confirms, confirms + 1); eq(client.confirms[confirms + 1][2], 3)
 event("COMMODITY_PURCHASE_SUCCEEDED"); eq(client.bagReads, reads)
 SniperDB.minQty = 4
-partialScan(11, { tier(11, 3, 500), tier(11, 6, 501) })
+partialScan(11, levels(3))
 eq(S.scan.query, nil); eq(buy:IsEnabled(), false); eq(S.scan.prices[11], 500)
 SniperDB.minQty = nil
-partialScan(11, { tier(11, 4, 501) })
+partialScan(11, levels())
 eq(S.scan.query, nil); eq(buy:IsEnabled(), false); eq(S.scan.prices[11], 501)
 partialScan(11, { tier(11, 1, 500) }); wait(1.21); eq(client.more, 11)
 client.commodities[11][2] = tier(11, 3, 500)
 client.commodities[11][3] = tier(11, 1, 510)
-event("COMMODITY_SEARCH_RESULTS_ADDED", 11)
+client.partial = false; event("COMMODITY_SEARCH_RESULTS_ADDED", 11)
 eq(S.scan.query, nil); eq(S.scan.match.quantity, 4); eq(S.scan.match.total, 2000)
 partialScan(11, {}); wait(1.21); eq(client.more, 11)
 local cheap = { itemKey = key, auctionID = 1, buyoutAmount = 500 }
 local costly = { itemKey = key, auctionID = 2, buyoutAmount = 501 }
-partialScan(12, { cheap, costly, { itemKey = key, auctionID = 3, minBid = 1 } })
+do
+    local page = { cheap, costly }
+    for i = 3, 11 do page[i] = { itemKey = key, auctionID = i, buyoutAmount = 499 + i } end
+    page[12] = { itemKey = key, auctionID = 12, minBid = 1 }
+    partialScan(12, page)
+end
 eq(S.scan.query, nil); eq(S.scan.match.auctionID, 1); wait(1.21); eq(client.more, nil)
 partialScan(12, { cheap }); wait(1.21); eq(client.more, 12)
 client.missingKey = 12 -- The initial query couldn't request a buyout sort.
 partialScan(12, { costly }); wait(1.21); eq(client.more, 12)
 eq(client.bagReads, reads)
 S.Stop(); client.partial, client.missingKey = false, nil
+do
+    local row = { id = 11, name = "Supply", icon = 1, enabled = true, price = 500, limit = 1 }
+    SniperDB.items = { row }
+    local function check(qty, seconds, expected)
+        -- All ten levels are above the cap. Split the last level, exclude our
+        -- own units and vary the eleventh level in the opposite direction.
+        local page = { tier(11, 100, 501, 100), tier(11, 10000 - qty, 512) }
+        for i = 2, 10 do page[#page + 1] = tier(11, 1, 500 + i) end
+        page[#page + 1] = tier(11, 3, 511, 2)
+        page[#page + 1] = tier(11, qty - 10, 511)
+        client.commodities[11] = page
+        if row.price then manual:Click() else auto:Click() end
+        wait(seconds); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+        eq(S.scan.match, nil); eq(firstRow.trend:GetText(), expected); S.Stop()
+    end
+    eq(S.SupplyWindow(), 180)
+    for _, case in ipairs({ { 0, "0%", 0.68, 0.68 }, { 1, "+1%", 0.68, 0.68 }, { -1, "-1%", 0.68, 0.68 },
+        { 4, "+4%", 0.59, 0.82 }, { 10, "+10%", 0.42, 0.94 }, { 20, "+19%", 0.18, 1 },
+        { -4, "-4%", 0.82, 0.59 }, { -10, "-10%", 0.94, 0.42 }, { -20, "-21%", 1, 0.18 } }) do
+        check(100, 181, ""); check(100, 30, ""); check(100 + case[1], 30, case[2])
+        eq(firstRow.trend.color[1], case[3]); eq(firstRow.trend.color[2], case[4])
+    end
+    firstRow.supply:Click(); eq(firstRow.limit:IsVisible(), true); eq(firstRow.limit:HasFocus(), true)
+    firstRow.limit:fire("OnEscapePressed"); eq(firstRow.limit:IsShown(), false); eq(row.limit, 1)
+    submit(firstRow.price, "4s"); eq(firstRow.trend:GetText(), "-21%")
+    wait(121); eq(firstRow.trend:GetText(), "")
+    -- Equal endpoints, but a falling fitted slope. A price-only scan uses the same depth.
+    row.price = nil
+    check(100, 181, ""); check(150, 3, ""); check(50, 3, ""); check(100, 6, "-114%")
+    -- A partial page ending at level ten may have more units at that price.
+    client.commodities[11] = levels(); table.remove(client.commodities[11])
+    client.partial, client.more = true, nil
+    auto:Click(); wait(1.21); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
+    wait(1.21); eq(client.more, 11)
+    client.commodities[11][11] = tier(11, 3, 510)
+    client.commodities[11][12] = tier(11, 10, 511)
+    event("COMMODITY_SEARCH_RESULTS_ADDED", 11); eq(S.scan.query, nil); S.Stop()
+    client.partial = false
+    local gear = { id = 12, name = "Gear", icon = 1, enabled = true, price = 400 }
+    SniperDB.items = { gear }
+    client.items[12] = { cheap, costly }
+    for i = 1, 3 do
+        if i == 3 then client.items[12][3] = { itemKey = key, auctionID = 4, buyoutAmount = 450 } end
+        manual:Click(); wait(5); event("ITEM_SEARCH_RESULTS_UPDATED", key); S.Stop()
+    end
+    eq(firstRow.trend:GetText(), "+257%")
+end
 -- The preview can grow or shrink, but the remaining cap and Min Qty still apply.
 local watch = { id = 4338, icon = 1, name = "Mageweave Cloth", enabled = true, price = 500, limit = 5 }
 SniperDB.items = { watch }
@@ -912,7 +970,7 @@ do
     wait(1.21); eq(client.more, 4338)
     client.commodities[4338][2] = tier(4338, 5, 450, 2)
     client.commodities[4338][3] = tier(4338, 10, 550)
-    event("COMMODITY_SEARCH_RESULTS_ADDED", 4338); client.partial = false
+    client.partial = false; event("COMMODITY_SEARCH_RESULTS_ADDED", 4338)
     eq(S.scan.match.quantity, 6); eq(S.scan.match.total, 2550); eq(S.scan.match.available, 6)
     eq(recent().calls[2].api, "RequestMoreCommoditySearchResults")
     eq(recent().calls[2].response, "COMMODITY_SEARCH_RESULTS_ADDED")
@@ -1351,6 +1409,7 @@ do
     wait(1.3); event("COMMODITY_SEARCH_RESULTS_UPDATED", id)
     wait(1.3); eq(client.more, id)
     client.commodities[id][2] = tier(id, 8, 325, 2)
+    client.partial = false
     event("COMMODITY_SEARCH_RESULTS_ADDED", id)
     eq(S.scan.prices[id], 325); eq(S.scan.query, nil); eq(#S.scan.offers, 0)
     eq(S.Order(watch, C_AuctionHouse.MakeItemKey(id), true), nil)
@@ -1382,6 +1441,8 @@ do
     event("ITEM_SEARCH_RESULTS_ADDED", gearKey)
     eq(S.scan.prices[id], 301); eq(S.scan.match, nil)
     client.partial = true; wait(1.3); event("ITEM_SEARCH_RESULTS_UPDATED", gearKey)
+    wait(1.3); eq(client.more, id)
+    client.partial = false; event("ITEM_SEARCH_RESULTS_ADDED", gearKey)
     eq(S.scan.query, nil); eq(S.scan.prices[id], 301); eq(S.scan.match, nil)
     client.partial = false; S.Stop()
 end
@@ -1535,6 +1596,14 @@ do
     heading:Click()
     local delay = find("EditBox", nil, 2, panel)
     eq(delay:IsVisible(), true); eq(delay:GetText(), "1200"); eq(SniperDB.checkDelayMs, 1200)
+    local supply = find("EditBox", nil, 3, panel)
+    eq(supply:IsVisible(), true); eq(supply:GetText(), "3")
+    submit(supply, "1"); eq(S.SupplyWindow(), 60)
+    for _, bad in ipairs({ "0", "-1", "1.5", "bad" }) do
+        submit(supply, bad); eq(supply:GetText(), "1")
+    end
+    submit(supply, ""); eq(S.SupplyWindow(), 180)
+    submit(supply, "5"); eq(S.SupplyWindow(), 300)
     before = #client.frames
     for i = 1, 5 do heading:Click() end
     eq(#client.frames, before); eq(logging:GetChecked(), true)
@@ -1556,6 +1625,7 @@ do
     eq(logging:GetChecked(), true)
     local restoredDelay = find("EditBox", nil, 2, logging.parent)
     eq(restoredDelay:IsVisible(), true); eq(restoredDelay:GetText(), "650")
+    eq(find("EditBox", nil, 3, logging.parent):GetText(), "5")
     eq(S.CheckDelay(), 0.65)
     local restored = find("DropdownButton", nil, 2).options
     local restoredEditor = find("Texture", "stacks match.", 2).parent

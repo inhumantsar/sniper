@@ -43,6 +43,7 @@ You can edit your watchlist and settings anywhere. Scanning, buying, and posting
 2. **Set your price and limit:**
    - **Max Price:** The most you'll pay per item. Try `4g 50s`, `4.5g`, or `30c`. Just checking prices? Leave it blank and check the row. **Auto Scan** will update **Price** without offering to buy. Set a price before using **BUY** or **Post Lure**.
    - **Max Qty:** How many you still want to buy. Leave it blank for unlimited, or set `0` to pause without removing the row.
+   - Click the **Supply** cell (even when blank) or press **Tab** from **Max Price** to edit **Max Qty**. Hover over the cell to see the remaining limit.
    - Press **Enter** to save, **Tab** to jump to the next field, or **Escape** to cancel. Check the box on the left to enable the watch.
 3. **Start scanning:** **Manual Scan** checks watches with a **Max Price** once. **Auto Scan** keeps checking all enabled watches, including price-only rows, until you click **Stop**.
 4. **Grab the deal:** When a listing meets your rules, the **BUY** button lights up with the item, quantity, average unit price, and total cost. Click **BUY**—or bind **Sniper → Buy current match** in WoW's **Key Bindings** menu for faster sniping.
@@ -50,6 +51,14 @@ You can edit your watchlist and settings anywhere. Scanning, buying, and posting
 > **Tip:** Click a row to select it. The gold band marks the item **Remove** will take off your list, not the item being scanned. The checkbox controls scanning. Removing a watch keeps its purchase history.
 
 Already viewing an auction? Click **Snipe** below **Buy** for commodities or to the left of the bid amount for individual items. This adds a checked watch without buying anything. Set **Max Price** to get offers. If you already watch the item, Sniper selects it and keeps your settings.
+
+### Reading supply
+
+**Supply** tracks available units across the **10 lowest distinct price levels**, regardless of Max Price. Listings at the same price count together. Sniper excludes your own supply and uses all available levels if there are fewer than ten. For individual items it counts buyout listings. Changing your purchase limits doesn't reset the trend.
+
+Sniper fits a straight line through scans in the last **3 minutes** and shows the estimated change as a percentage of average supply **per minute**. For example, `+8%` means supply is growing by about 8% per minute. Rates within ±2% are grey. Faster growth is green and faster decline is red, with brighter colors at 5% and 15% per minute. The cell stays blank until at least three scans span ten seconds.
+
+To change the window, click the **Debug** heading five times in settings and enter whole minutes in **Supply window (min)**. Leave it blank to restore 3 minutes.
 
 ---
 

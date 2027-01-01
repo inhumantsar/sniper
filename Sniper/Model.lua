@@ -63,21 +63,39 @@ function S.Eligible(row)
     return S.Watched(row) and (row.price or 0) > 0
 end
 
-local function bestBuyout(id, key)
+-- Keep the ten cheapest distinct prices, even if results arrive out of order.
+-- The scanner passes a depth accumulator; purchase-time checks don't need one.
+local DEPTH = 10
+local function addLevel(depth, price, units)
+    if depth.tenth and price > depth.tenth then return end
+    local i = #depth
+    while i > 0 and depth[i].price > price do i = i - 1 end
+    if i > 0 and depth[i].price == price then
+        depth[i].units = depth[i].units + units
+    else
+        table.insert(depth, i + 1, { price = price, units = units })
+        if #depth > DEPTH then depth.total = depth.total - table.remove(depth).units end
+        if #depth == DEPTH then depth.tenth = depth[DEPTH].price end
+    end
+    depth.total = depth.total + units
+end
+
+local function bestBuyout(id, key, depth)
     local price, auction
     for i = 1, C_AuctionHouse.GetNumItemSearchResults(key) do
         local item = C_AuctionHouse.GetItemSearchResultInfo(key, i)
         if item and item.auctionID and item.itemKey.itemID == id and not item.containsOwnerItem
-            and not item.containsAccountItem and (item.buyoutAmount or 0) > 0
-            and (not price or item.buyoutAmount < price) then
-            price, auction = item.buyoutAmount, item.auctionID
+            and not item.containsAccountItem and (item.buyoutAmount or 0) > 0 then
+            if depth then addLevel(depth, item.buyoutAmount, 1) end
+            if not price or item.buyoutAmount < price then
+                price, auction = item.buyoutAmount, item.auctionID
+            end
         end
     end
     return price, auction
 end
 
--- Without a ceiling, only compute the market price. Don't build purchase tiers.
-local function commodityMarket(id, ceiling)
+local function commodityMarket(id, ceiling, depth)
     local market, supply, prices, count = nil, ceiling and {}, ceiling and {}, 0
     for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(id) do
         local item = C_AuctionHouse.GetCommoditySearchResultInfo(id, i)
@@ -86,6 +104,7 @@ local function commodityMarket(id, ceiling)
             if units > 0 then
                 local price = item.unitPrice
                 if not market or price < market then market = price end
+                if depth then addLevel(depth, price, units) end
                 if ceiling and price <= ceiling then
                     if not supply[price] then prices[#prices + 1] = price end
                     supply[price] = (supply[price] or 0) + units
@@ -97,9 +116,9 @@ local function commodityMarket(id, ceiling)
     return market, supply, prices, count
 end
 
-function S.MarketPrice(id, key, commodity)
-    if commodity then return (commodityMarket(id)) end
-    return (bestBuyout(id, key))
+function S.MarketPrice(id, key, commodity, depth)
+    if commodity then return (commodityMarket(id, nil, depth)) end
+    return (bestBuyout(id, key, depth))
 end
 
 local function commodityLimit(order)
@@ -124,13 +143,13 @@ end
 -- One commodity order can span many prices. An individual auction buyout
 -- targets exactly one auction ID, even if a result represents similar items.
 -- Return the lowest available unit price separately, even above the buy limit.
-function S.Order(row, key, commodity, retry)
+function S.Order(row, key, commodity, retry, depth)
     if not S.Eligible(row) then return end
     local id, market = row.id
     local order = { row = row, key = key, available = 0, quantity = 0, total = 0, levels = {} }
     if not commodity then
         local auction
-        market, auction = bestBuyout(id, key)
+        market, auction = bestBuyout(id, key, depth)
         if market and market <= row.price then
             order.available, order.quantity = 1, 1
             order.auctionID, order.total = auction, market
@@ -138,7 +157,7 @@ function S.Order(row, key, commodity, retry)
         end
     else
         local supply, prices
-        market, supply, prices, order.available = commodityMarket(id, row.price)
+        market, supply, prices, order.available = commodityMarket(id, row.price, depth)
         local limit = commodityLimit(order)
         if retry then
             -- Keep the retry cap separate from the percentage: never scale a retry twice.

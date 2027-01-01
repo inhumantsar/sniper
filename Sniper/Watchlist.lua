@@ -28,6 +28,27 @@ local function setValue(box, text)
     end
 end
 
+local trendColors = {
+    [-3] = { 1, 0.18, 0.18 }, [-2] = { 0.94, 0.42, 0.42 }, [-1] = { 0.82, 0.59, 0.59 },
+    [0] = { 0.68, 0.68, 0.68 },
+    [1] = { 0.59, 0.82, 0.59 }, [2] = { 0.42, 0.94, 0.42 }, [3] = { 0.18, 1, 0.18 },
+}
+
+local function drawTrend(cell)
+    local paused = cell.row.limit == 0
+    local rate = not paused and S.SupplyTrend(cell.row)
+    local band, text = 0, paused and "Paused" or ""
+    if rate then
+        local magnitude = math.abs(rate)
+        local strength = magnitude <= 2 and 0 or magnitude >= 15 and 3 or magnitude >= 5 and 2 or 1
+        band = rate < 0 and -strength or strength
+        text = magnitude < 0.5 and "0%" or string.format("%+.0f%%", rate)
+    end
+    local color = trendColors[band]
+    cell.trend:SetTextColor(color[1], color[2], color[3])
+    cell.trend:SetText(text)
+end
+
 function S.DrawRows()
     local rows, busy = SniperDB.items, S.scan.pending ~= nil or S.scan.post ~= nil
     -- The pass advances before the delay; the query only exists after it.
@@ -74,7 +95,8 @@ function S.DrawRows()
             cell.limit:SetEnabled(not busy)
             setValue(cell.price, S.Money(row.price))
             setValue(cell.limit, row.limit and tostring(row.limit) or "")
-            cell.limit:SetTextColor(1, row.limit == 0 and 0.4 or 1, row.limit == 0 and 0.4 or 1)
+            cell.supply:SetEnabled(not busy)
+            drawTrend(cell)
             local price = stats and S.Average(stats.spent, stats.bought)
             cell.bought:SetText(price and (stats.bought .. " @ " .. S.Money(price)) or "0")
         end
@@ -117,7 +139,9 @@ local function focus(index, field)
     if not SniperDB.items[index] or S.scan.pending or S.scan.post then return end
     if index <= offset then scroll(index - 1)
     elseif index > offset + VISIBLE then scroll(index - VISIBLE) end
-    cells[index - offset][field]:SetFocus()
+    local box = cells[index - offset][field]
+    box:Show()
+    box:SetFocus()
 end
 
 function S.CreateLurePrice(parent, x, y, width, height)
@@ -148,6 +172,7 @@ local function edit(cell, index, key, x, width, parse, title, tip)
         S.DrawRows()
     end)
     box:SetScript("OnEditFocusLost", function(self)
+        if key == "limit" then self:Hide(); cell.supply:Show() end
         self:HighlightText(0, 0)
         local value, err = parse(self:GetText())
         local row = cell.row
@@ -317,6 +342,16 @@ local function makeRow(i)
     cell.name = S.Label(cell, "", 50, -5, 108, "LEFT")
     cell.price = edit(cell, i, "price", 166, 65, S.Price, "Max Price", "Most you'll pay per item (e.g. 4g 50s, 4.5g, or 30c). Leave blank for price tracking only in Auto Scan.")
     cell.limit = edit(cell, i, "limit", 244, 49, S.Quantity, "Max Qty", "How many more to buy (counts down as you purchase). Leave blank for unlimited, or 0 to pause.")
+    cell.limit:Hide()
+    cell.supply = CreateFrame("Button", nil, cell)
+    cell.supply:SetPoint("TOPLEFT", 236, -2)
+    cell.supply:SetSize(59, 22)
+    cell.trend = S.Label(cell.supply, "", 0, -3, 59, "CENTER", "GameFontHighlight")
+    cell.supply:SetScript("OnClick", function() focus(offset + i, "limit") end)
+    cell.limit:HookScript("OnEditFocusGained", function() cell.supply:Hide() end)
+    S.Tooltip(cell.supply, function()
+        return "Supply", "Max Qty remaining: " .. (cell.row.limit or "unlimited") .. ". Click to edit."
+    end)
     cell.market = S.Label(cell, "", MARKET_X, -5, MARKET_WIDTH, "RIGHT", "GameFontHighlightSmall")
     cell.bought = S.Label(cell, "", BOUGHT_X, -5, TABLE_WIDTH - BOUGHT_X, "RIGHT", "GameFontHighlightSmall")
 end
@@ -333,6 +368,16 @@ function S.CreateList(panel)
     list:SetSize(TABLE_WIDTH, HEIGHT * VISIBLE)
     list:EnableMouse(true)
     list:EnableMouseWheel(true)
+    -- Expire old comparisons even while scanning is stopped.
+    local nextRefresh = 0
+    list:SetScript("OnUpdate", function()
+        local now = GetTime()
+        if now < nextRefresh then return end
+        nextRefresh = now + 1
+        for _, cell in ipairs(cells) do
+            if cell.row then drawTrend(cell) end
+        end
+    end)
     -- One gold band follows the selected watch, not a recycled row or the scan cursor.
     list.selection = list:CreateTexture(nil, "BACKGROUND")
     list.selection:SetColorTexture(1, 0.64, 0.02, 0.35)
@@ -341,7 +386,8 @@ function S.CreateList(panel)
     list:SetScript("OnMouseDown", drop)
     S.Label(list, "Item", 25, 20, 120, "LEFT")
     S.Label(list, "Max Price", 160, 20, 71, "RIGHT")
-    S.Label(list, "Max Qty", 234, 20, 59, "RIGHT")
+    local supplyHeader = S.Label(list, "Supply", 236, 20, 59, "CENTER")
+    S.LabelTooltip(list, supplyHeader, "Supply", "Change per minute at the 10 lowest prices, regardless of Max Price. Green means growth, red means decline, and grey means within 2% per minute. Click a supply cell to edit Max Qty.")
     local priceHeader = S.Label(list, "Price", MARKET_X, 20, MARKET_WIDTH, "RIGHT")
     S.LabelTooltip(list, priceHeader, "Price", "Lowest buyout seen on the last scan (even if above Max Price).")
     boughtHeader = S.Label(list, "Bought", BOUGHT_X, 20, TABLE_WIDTH - BOUGHT_X, "RIGHT")

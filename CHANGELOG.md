@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Replaced Max Qty with a color-coded percentage change per minute across the ten lowest price levels, independent of Max Price. Click the indicator to edit the purchase limit. The default three-minute window is adjustable in Debug.
+
 ## [0.3.2] - 2027-01-01
 
 - Open Sniper anywhere with the minimap button or `/sniper`. Click the minimap button again to close it.
