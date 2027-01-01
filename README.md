@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Catch cheap Auction House listings fast—and never overpay when prices spike.</strong></p>
 
-**Version:** 0.3.2
+**Version:** 0.4.0
 
 Sniper is an Auction House watchlist and deal-finder for **WoW Forever**. Tell it which items you want, the most you're willing to pay, and how many you need. Sniper continuously watches the market and lights up a single **BUY** button (or keybind) the moment a deal appears.
 

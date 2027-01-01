@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 - Include supply trend, depth, sample count, and observed time span in debug logs for checks, purchases, and lures.
 
 - Updated the Supply tooltip to highlight fast-growing supply.

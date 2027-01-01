@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Sniper
 ## Notes: Watch Auction House prices and buy a match with one click.
-## Version: 0.3.2
+## Version: 0.4.0
 ## Category-enUS: Auctions
 ## SavedVariables: SniperQuantityEditorUnlocked
 ## SavedVariablesPerCharacter: SniperDB
