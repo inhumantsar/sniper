@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-02
+
 - Count only removals at the lowest price or across cleared cheaper levels as likely sales in the Supply trend. Ignore deeper cancellations and newly exposed levels.
 
 ## [0.4.0] - 2027-01-01
