@@ -31,7 +31,7 @@ Before reproducing an issue, open the cog or **Settings → AddOns → Sniper**,
 
 `check` and `recheck` entries capture the current Supply window. `buy` and `plant` capture it at click time; related `post`, `settlement`, and `result` entries repeat that snapshot when available.
 
-- `supplyTrend`: unrounded signed percentage change over the observed span, omitted until the indicator has a valid value.
+- `supplyTrend`: unrounded signed percentage change over the observed span, omitted until the indicator has a valid value. The fitted series starts at the oldest retained depth and applies additions and likely sales at the cheapest levels. Deeper removals are ignored, so the trend can differ from changes in raw depth.
 - `supplyDepth`: latest available units or buyout listings across the ten lowest price levels, independent of Max Price. Omitted when there are no samples.
 - `supplySamples`: number of samples still in the rolling window, including scans that did not qualify for a `check` entry.
 - `supplySpan`: seconds between the oldest and newest retained samples, or zero with fewer than two samples.

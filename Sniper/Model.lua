@@ -67,14 +67,17 @@ end
 -- The scanner passes a depth accumulator; purchase-time checks don't need one.
 local DEPTH = 10
 local function addLevel(depth, price, units)
-    if depth.tenth and price > depth.tenth then return end
+    if depth.tenth and price > depth.tenth then depth.truncated = true; return end
     local i = #depth
     while i > 0 and depth[i].price > price do i = i - 1 end
     if i > 0 and depth[i].price == price then
         depth[i].units = depth[i].units + units
     else
         table.insert(depth, i + 1, { price = price, units = units })
-        if #depth > DEPTH then depth.total = depth.total - table.remove(depth).units end
+        if #depth > DEPTH then
+            depth.total = depth.total - table.remove(depth).units
+            depth.truncated = true
+        end
         if #depth == DEPTH then depth.tenth = depth[DEPTH].price end
     end
     depth.total = depth.total + units

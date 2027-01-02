@@ -251,14 +251,39 @@ local function recentSupply(row)
     histories[row] = nil
 end
 
-local function recordSupply(row, count)
-    local sample = { time = GetTime(), count = count }
+-- A sale can clear several cheapest levels and part of the new lowest one.
+-- Missing units above that price may just be cancellations. Compare by price,
+-- not rank: deeper listings moving into the top ten aren't necessarily new.
+local function supplyChange(previous, current)
+    if not current[1] then return -previous.total end
+    local change, i = 0, 1
+    for rank, level in ipairs(current) do
+        while previous[i] and previous[i].price < level.price do
+            if rank == 1 then change = change - previous[i].units end
+            i = i + 1
+        end
+        if previous.truncated and level.price > previous.tenth then break end
+        local old = previous[i]
+        local delta = level.units
+        if old and old.price == level.price then
+            delta = delta - old.units
+            i = i + 1
+        end
+        if rank == 1 or delta > 0 then change = change + delta end
+    end
+    return change
+end
+
+local function recordSupply(row, depth)
+    local sample = { time = GetTime(), count = depth.total }
     local history = recentSupply(row)
     if history then
+        sample.change = supplyChange(history.depth, depth)
+        history.depth = depth
         history.last.next, history.last, history.trend = sample, sample, nil
         history.samples = history.samples + 1
     else
-        histories[row] = { first = sample, last = sample, samples = 1 }
+        histories[row] = { first = sample, last = sample, samples = 1, depth = depth }
     end
 end
 
@@ -268,11 +293,14 @@ local function regression(history)
     if history.samples < 10 or span <= 0 then return end
     -- Fit against elapsed seconds so irregular scan intervals retain their timing.
     local n, x, y, xx, xy = 0, 0, 0, 0, 0
-    local sample = first
+    -- Rebase on actual depth at the window start; never carry adjustments
+    -- from expired comparisons into the new window.
+    local sample, supply = first, first.count
     while sample do
         local t = sample.time - first.time
-        n, x, y = n + 1, x + t, y + sample.count
-        xx, xy = xx + t * t, xy + t * sample.count
+        if sample ~= first then supply = math.max(0, supply + sample.change) end
+        n, x, y = n + 1, x + t, y + supply
+        xx, xy = xx + t * t, xy + t * supply
         sample = sample.next
     end
     if y == 0 then return 0 end
@@ -393,7 +421,7 @@ local function results(key, commodity, event)
     else full = AH.HasFullItemSearchResults(key) end
     local last = not full and lastSortedPrice(q, commodity)
     if full or (last and last > (q.row.price or 0)) then
-        local depth = { total = 0 }
+        local depth = { total = 0, truncated = not full }
         local order, price, problem, rejected
         if q.row.price then
             order, price, problem, rejected = S.Order(q.row, q.key, commodity, retry, depth)
@@ -402,7 +430,7 @@ local function results(key, commodity, event)
         end
         -- More listings at the tenth price may be on the next page.
         if full or (depth.tenth and last > depth.tenth) then
-            recordSupply(q.row, depth.total)
+            recordSupply(q.row, depth)
             return searchResult(q.row, order, price, problem, rejected)
         end
     end

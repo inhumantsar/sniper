@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Count only removals at the lowest price or across cleared cheaper levels as likely sales in the Supply trend. Ignore deeper cancellations and newly exposed levels.
+
 ## [0.4.0] - 2027-01-01
 
 - Include supply trend, depth, sample count, and observed time span in debug logs for checks, purchases, and lures.

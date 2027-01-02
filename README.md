@@ -56,6 +56,8 @@ Already viewing an auction? Click **Snipe** below **Buy** for commodities or to 
 
 **Supply** tracks available units across the **10 lowest distinct price levels**, regardless of Max Price. Listings at the same price count together. Sniper excludes your own supply and uses all available levels if there are fewer than ten. For individual items it counts buyout listings. Changing your purchase limits doesn't reset the trend.
 
+Sniper counts removals as likely sales only when the cheapest levels disappear or the quantity at the lowest price falls. If 10 units at 1s and 12 at 1s 10c disappear and the new lowest price is 1s 12c, it counts 22 units removed. If 1s remains unchanged, removals at higher prices don't count. Additions count across the tracked prices, but deeper listings that merely move into the cheapest ten don't count as new supply.
+
 Sniper fits a straight line through scans in the last **3 minutes** and compares its starting and ending supply over the time actually observed. For example, `-37%` means estimated supply fell 37% over that period. Declines stop at `-100%`. Changes within ±2% are grey. Growth is green and decline is red, with brighter colors at 5% and 15%. The cell stays blank until the item has 10 samples in the rolling window. If the fitted starting supply is zero or negative, no percentage is shown unless all samples are zero (`0%`).
 
 To change the window, click the **Debug** heading five times in settings and enter whole minutes in **Supply window (min)**. Leave it blank to restore 3 minutes.

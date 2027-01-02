@@ -684,12 +684,12 @@ do
     local row = { id = 11, name = "Supply", icon = 1, enabled = true, price = 500, limit = 1 }
     SniperDB.items = { row }
     local function check(qty, seconds, expected)
-        -- All ten levels are above the cap. Split the last level, exclude our
+        -- All ten levels are above the cap. Split the lowest level, exclude our
         -- own units and vary the eleventh level in the opposite direction.
         local page = { tier(11, 100, 501, 100), tier(11, 10000 - qty, 512) }
-        for i = 2, 10 do page[#page + 1] = tier(11, 1, 500 + i) end
-        page[#page + 1] = tier(11, 3, 511, 2)
-        page[#page + 1] = tier(11, qty - 10, 511)
+        for i = 3, 11 do page[#page + 1] = tier(11, 1, 500 + i) end
+        page[#page + 1] = tier(11, 3, 502, 2)
+        page[#page + 1] = tier(11, qty - 10, 502)
         client.commodities[11] = page
         if row.price then manual:Click() else auto:Click() end
         wait(seconds); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11)
@@ -722,6 +722,29 @@ do
     for i = 2, 10 do check(20, 6, i == 10 and "-100%" or "") end
     -- A late spike can put the fitted start below zero.
     for i = 1, 10 do check(i == 10 and 500 or 20, i == 1 and 181 or 2, "") end
+    -- Only losses at the front of the book count. Raw depth still includes all listings.
+    local function compare(before, after, expected, depth)
+        for i = 1, 10 do
+            client.commodities[11] = i <= 5 and before or after
+            auto:Click(); wait(i == 1 and 181 or 2); event("COMMODITY_SEARCH_RESULTS_UPDATED", 11); S.Stop()
+        end
+        eq(firstRow.trend:GetText(), expected)
+        local _, actual = S.SupplyTrend(row)
+        eq(actual, depth)
+    end
+    local a, b, c, d = tier(11, 10, 100), tier(11, 12, 110), tier(11, 13, 112), tier(11, 14, 120)
+    local book = { a, b, c, d }
+    compare(book, { c, d }, "-57%", 27) -- 22 cleared across two levels
+    compare(book, { a, c }, "0%", 23) -- both deeper removals ignored
+    compare(book, { tier(11, 5, 100), b, c }, "-14%", 30) -- five sold, not nineteen
+    compare(book, { tier(11, 10, 112), d }, "-64%", 24) -- two levels plus part of a third
+    compare(book, { a, b, c, tier(11, 19, 120) }, "+14%", 54)
+    compare(book, {}, "-100%", 0)
+    local ten, shifted = {}, {}
+    for i = 1, 11 do ten[i] = tier(11, 10, i) end
+    for i = 1, 10 do shifted[i] = ten[i + 1] end
+    compare(ten, shifted, "-13%", 100) -- level eleven was already there
+    compare(ten, { ten[11] }, "-100%", 10) -- all ten tracked levels cleared
     -- A partial page ending at level ten may have more units at that price.
     client.commodities[11] = levels(); table.remove(client.commodities[11])
     client.partial, client.more = true, nil
